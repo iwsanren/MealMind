@@ -22,7 +22,7 @@
         <!-- Coverage gate floors (see the jacoco check execution below). Override on the command line,
              e.g. mvn verify -Djacoco.line.min=0.92 -->
         <jacoco.line.min>0.90</jacoco.line.min>
-        <jacoco.branch.min>0.75</jacoco.branch.min>
+        <jacoco.branch.min>0.80</jacoco.branch.min>
     </properties>
 
     <dependencies>
