@@ -27,7 +27,10 @@ public class AgentClient {
 
     private static final Logger log = LoggerFactory.getLogger(AgentClient.class);
 
-    /** What the backend sends: the user's own words plus the context ai-service is deliberately not allowed to store. */
+    /**
+     * What the backend sends: the user's own words plus the context ai-service is deliberately not allowed to
+     * store.
+     */
     public record AgentRequest(
             @JsonProperty("user_message") String userMessage,
             @JsonProperty("session_id") String sessionId,
@@ -112,7 +115,8 @@ public class AgentClient {
     static String classify(RestClientException error) {
         for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof SocketTimeoutException timeout) {
-                boolean connecting = timeout.getMessage() != null && timeout.getMessage().toLowerCase().contains("connect");
+                String message = timeout.getMessage();
+                boolean connecting = message != null && message.toLowerCase().contains("connect");
                 return connecting ? "AGENT_UNREACHABLE" : "AGENT_TIMEOUT";
             }
         }

@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * The one entry point for evaluation data. It checks every id that comes from the outside (a short, plain character set;
- * each source then applies its own stricter format) and hands the request to the source that owns the run id.
+ * The one entry point for evaluation data. It checks every id that comes from the outside (a short, plain
+ * character set; each source then applies its own stricter format) and hands the request to the source that owns
+ * the run id.
  */
 @Service
 public class EvaluationService {
@@ -32,7 +33,8 @@ public class EvaluationService {
 
     public List<EvaluationRunSummary> listRuns() {
         return sources.stream().flatMap(s -> s.listRuns().stream())
-                .sorted(Comparator.comparing(EvaluationRunSummary::createdAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .sorted(Comparator.comparing(EvaluationRunSummary::createdAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -58,7 +60,8 @@ public class EvaluationService {
         if (caseId == null || !CASE_ID.matcher(caseId).matches()) {
             throw new MealException("caseId is not valid");
         }
-        return source(runId).findCase(runId, caseId).orElseThrow(() -> new NotFoundException("Case not found in this run"));
+        return source(runId).findCase(runId, caseId)
+                .orElseThrow(() -> new NotFoundException("Case not found in this run"));
     }
 
     /** Unknown or malformed ids and ids no source owns look the same to the caller: 400 for a bad shape, else 404. */

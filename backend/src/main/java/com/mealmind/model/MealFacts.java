@@ -18,7 +18,8 @@ public record MealFacts(
         List<String> allergens  // Allergen tokens; null = unknown, empty = none
 ) {
 
-    // Normalizes tokens but keeps null as null (SlotBundle turns null into an empty list; here that would lose "unknown").
+    // Normalizes tokens but keeps null as null (SlotBundle turns null into an empty list; here that would lose
+    // "unknown").
     public MealFacts {
         if (allergens != null) {
             allergens = allergens.stream()

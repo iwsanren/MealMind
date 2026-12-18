@@ -86,7 +86,8 @@ public class RecommendationService {
 
         RiskGuardResult risk = riskGuardService.check(message);
         if (risk.blocked()) {
-            return new RecommendResponse(sessionId, Source.RISK_GUARD, null, risk.conservativeMessage(), List.of(), null);
+            return new RecommendResponse(sessionId, Source.RISK_GUARD, null, risk.conservativeMessage(),
+                    List.of(), null);
         }
 
         SlotBundle slots = slotMergeService.merge(state.slots(), slotExtractor.extract(message));
@@ -167,7 +168,8 @@ public class RecommendationService {
         if (constraints.unresolvedAllergy()) {
             // The allergy cannot be expressed in the closed allergen list, so no meal can be proven safe.
             save(state, slots, SessionPhase.CLARIFY, List.of());
-            return rulesResponse(state, reason, "You mentioned an allergy I can't filter for. I can only check for milk, "
+            return rulesResponse(state, reason,
+                    "You mentioned an allergy I can't filter for. I can only check for milk, "
                     + "egg, fish, shellfish, tree nuts, peanuts, wheat, soy and sesame, so I won't suggest a meal "
                     + "until you tell me which of those applies (or that none does).", List.of());
         }
@@ -177,8 +179,10 @@ public class RecommendationService {
             return rulesResponse(state, reason, clarifyRuleService.fallbackQuestion(missing), List.of());
         }
         List<MealItem> candidates = mealSearchService.search(new MealSearchRequest(state.sourceMode(), state.userId(),
-                slots, state.lastRecommendations(), constraints.maxPrice(), List.copyOf(constraints.excludeAllergens())));
-        List<MealItem> ranked = mealRankService.rank(new MealRankRequest(candidates, slots, state.lastRecommendations()))
+                slots, state.lastRecommendations(), constraints.maxPrice(),
+                List.copyOf(constraints.excludeAllergens())));
+        List<MealItem> ranked = mealRankService
+                .rank(new MealRankRequest(candidates, slots, state.lastRecommendations()))
                 .stream().limit(RULES_RESULT_LIMIT).toList();
         List<Long> ids = ranked.stream().map(MealItem::id).toList();
         save(state, slots, SessionPhase.RECOMMEND, ids);

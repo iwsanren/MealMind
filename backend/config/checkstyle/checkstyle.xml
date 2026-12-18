@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN" "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+    Checkstyle rules for the backend main sources (see maven-checkstyle-plugin in pom.xml).
+    Deliberately short: only rules that catch real defects or keep the code readable.
+    Layout rules (indentation, whitespace) are not enforced; the code already uses 4 spaces consistently.
+    Every violation fails the build (severity error).
+-->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+    <property name="fileExtensions" value="java"/>
+
+    <!-- Tabs only cause misaligned diffs; the code base uses spaces. -->
+    <module name="FileTabCharacter"/>
+
+    <!-- Lines stay readable in reviews and side-by-side diffs. Imports and URLs cannot be wrapped. -->
+    <module name="LineLength">
+        <property name="max" value="120"/>
+        <property name="ignorePattern" value="^(package|import) .*$|https?://"/>
+    </module>
+
+    <module name="TreeWalker">
+        <!-- imports -->
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+
+        <!-- bug patterns -->
+        <!-- An empty catch hides a failure; if ignoring is intended, name the variable "ignored" or "expected". -->
+        <module name="EmptyCatchBlock"/>
+        <!-- Overriding equals without hashCode (or the reverse) breaks HashMap/HashSet behavior. -->
+        <module name="EqualsHashCode"/>
+        <!-- A missing brace is how "goto fail" style bugs are made. -->
+        <module name="NeedBraces"/>
+
+        <!-- naming -->
+        <!-- Constants are UPPER_SNAKE_CASE. The one exception is the conventional slf4j logger named exactly "log". -->
+        <module name="ConstantName">
+            <property name="format" value="^(log|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$"/>
+        </module>
+        <module name="LocalFinalVariableName"/>
+        <module name="LocalVariableName"/>
+        <module name="MemberName"/>
+        <module name="MethodName"/>
+        <module name="PackageName"/>
+        <module name="ParameterName"/>
+        <module name="StaticVariableName"/>
+        <module name="TypeName"/>
+    </module>
+</module>

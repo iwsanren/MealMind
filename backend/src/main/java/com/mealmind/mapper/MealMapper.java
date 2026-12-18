@@ -1,7 +1,6 @@
 package com.mealmind.mapper;
 
 import com.mealmind.entity.MealItemRow;
-import com.mealmind.enums.SourceMode;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;

@@ -18,7 +18,8 @@ public final class EvaluationCases {
     }
 
     /**
-     * @param feasibleExists whether a meal satisfying every constraint exists (false = "nothing fits" is the right answer)
+     * @param feasibleExists whether a meal satisfying every constraint exists
+     *                       (false = "nothing fits" is the right answer)
      */
     public record CaseRow(String caseId, String category, String userMessage, Constraints constraints,
                           Boolean feasibleExists, Map<String, ArmCounts> arms) {
