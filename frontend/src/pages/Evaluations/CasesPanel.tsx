@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { getEvaluationCase, getEvaluationCases } from '../../api/evaluations'
 import { EmptyState } from '../../components/EmptyState'
-import type { ArmResult, CaseConstraints, CaseDetail, CasePage, CaseRepeat } from '../../types/evaluation'
+import type { ArmResult, CaseConstraints, CaseDetail, CaseRepeat } from '../../types/evaluation'
 import { formatMoney } from '../../lib/formatMoney'
+import { useFetched } from '../../lib/useFetched'
 import { armColor } from './format'
 
 function constraintChips(c: CaseConstraints | null, feasible: boolean | null): string[] {
@@ -109,46 +110,22 @@ function DetailView({ detail, arms }: { detail: CaseDetail; arms: ArmResult[] })
 
 export function CasesPanel({ runId, arms }: { runId: string; arms: ArmResult[] }) {
   const [category, setCategory] = useState('')
-  const [page, setPage] = useState<CasePage | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [detail, setDetail] = useState<CaseDetail | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setPage(null)
-    setSelected(null)
-    setDetail(null)
-    getEvaluationCases(runId, category || undefined)
-      .then((p) => {
-        if (!cancelled) {
-          setPage(p)
-          setError(null)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError('Failed to load the cases.')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [runId, category])
-
-  useEffect(() => {
-    if (!selected) return
-    let cancelled = false
-    setDetail(null)
-    getEvaluationCase(runId, selected)
-      .then((d) => {
-        if (!cancelled) setDetail(d)
-      })
-      .catch(() => {
-        if (!cancelled) setError('Failed to load the case.')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [runId, selected])
+  // One request per (run, category) and per (run, selected case). While the inputs change, the previous
+  // result is not shown, so there is no table or detail that belongs to the old choice.
+  const loadPage = useCallback(() => getEvaluationCases(runId, category || undefined), [runId, category])
+  const loadDetail = useMemo(() => (selected ? () => getEvaluationCase(runId, selected) : null), [runId, selected])
+  const pageResult = useFetched(loadPage)
+  const detailResult = useFetched(loadDetail)
+  const page = pageResult.data
+  const detail = detailResult.data
+  const error =
+    pageResult.status === 'failed'
+      ? 'Failed to load the cases.'
+      : detailResult.status === 'failed'
+        ? 'Failed to load the case.'
+        : null
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="cases-title">
@@ -163,7 +140,10 @@ export function CasesPanel({ runId, arms }: { runId: string; arms: ArmResult[] }
           Category
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              setCategory(e.target.value)
+              setSelected(null) // the selected case may not be in the new category
+            }}
             className="rounded-sm border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="">All categories</option>
@@ -235,7 +215,7 @@ export function CasesPanel({ runId, arms }: { runId: string; arms: ArmResult[] }
       )}
       {page && <p className="text-[12px] text-text-secondary">{page.total} case(s) in this view.</p>}
 
-      {selected && !detail && !error && <p className="text-text-secondary">Loading case…</p>}
+      {detailResult.status === 'loading' && !error && <p className="text-text-secondary">Loading case…</p>}
       {detail && <DetailView detail={detail} arms={arms} />}
     </section>
   )

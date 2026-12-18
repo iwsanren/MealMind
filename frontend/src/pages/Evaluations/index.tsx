@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { getEvaluationRun, listEvaluationRuns } from '../../api/evaluations'
 import { EmptyState } from '../../components/EmptyState'
 import { ApiError } from '../../lib/apiClient'
-import type { EvaluationRun, EvaluationRunSummary } from '../../types/evaluation'
+import { useFetched } from '../../lib/useFetched'
+import type { EvaluationRun } from '../../types/evaluation'
 import { BreakdownSection } from './BreakdownSection'
 import { CasesPanel } from './CasesPanel'
 import { formatDate } from './format'
 import { HeadlineChart } from './HeadlineChart'
 import { MetricsTable } from './MetricsTable'
+
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback
+}
 
 /** Shown for anything that is not explicitly real data: the numbers must never be read as real-world accuracy. */
 function DataBanner({ run }: { run: EvaluationRun }) {
@@ -23,41 +28,24 @@ function DataBanner({ run }: { run: EvaluationRun }) {
 }
 
 export function EvaluationsPage() {
-  const [runs, setRuns] = useState<EvaluationRunSummary[] | null>(null)
-  const [runId, setRunId] = useState<string | null>(null)
-  const [run, setRun] = useState<EvaluationRun | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const list = useFetched(listEvaluationRuns)
+  // The run the user picked in the dropdown; until they pick one, the newest run is shown.
+  const [pickedRunId, setPickedRunId] = useState<string | null>(null)
 
-  useEffect(() => {
-    listEvaluationRuns()
-      .then((list) => {
-        setRuns(list)
-        setRunId(list[0]?.runId ?? null)
-      })
-      .catch((err: unknown) => {
-        setRuns([])
-        setError(err instanceof ApiError ? err.message : 'Failed to load the evaluation runs.')
-      })
-  }, [])
+  // A list that failed to load shows as "no runs" plus the error message, as before.
+  const runs = list.status === 'failed' ? [] : list.data
+  const runId = pickedRunId ?? runs?.[0]?.runId ?? null
 
-  useEffect(() => {
-    if (!runId) return
-    let cancelled = false
-    setRun(null)
-    getEvaluationRun(runId)
-      .then((r) => {
-        if (!cancelled) {
-          setRun(r)
-          setError(null)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Failed to load this run.')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [runId])
+  const loadRun = useMemo(() => (runId ? () => getEvaluationRun(runId) : null), [runId])
+  const runResult = useFetched(loadRun)
+  const run = runResult.data
+
+  const error =
+    list.status === 'failed'
+      ? errorText(list.error, 'Failed to load the evaluation runs.')
+      : runResult.status === 'failed'
+        ? errorText(runResult.error, 'Failed to load this run.')
+        : null
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10">
@@ -71,7 +59,7 @@ export function EvaluationsPage() {
             Run
             <select
               value={runId ?? ''}
-              onChange={(e) => setRunId(e.target.value)}
+              onChange={(e) => setPickedRunId(e.target.value)}
               className="rounded-sm border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:border-accent focus:outline-none"
             >
               {runs.map((r) => (

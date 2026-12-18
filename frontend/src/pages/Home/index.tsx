@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getPersonalMeals, getPublicMeals } from '../../api/meals'
-import { buttonClassName } from '../../components/Button'
+import { buttonClassName } from '../../components/buttonClassName'
 import { useUserId } from '../../lib/useUserId'
 
 interface StatCardProps {
