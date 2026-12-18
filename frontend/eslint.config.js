@@ -9,7 +9,8 @@ import tseslint from 'typescript-eslint'
 // mistakes (hook misuse, unused code, unsafe TypeScript), not to enforce style. `npm run lint` passes
 // --max-warnings 0, so a warning fails the run just like an error.
 export default defineConfig([
-  globalIgnores(['dist']),
+  // dist and coverage are generated output
+  globalIgnores(['dist', 'coverage']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
