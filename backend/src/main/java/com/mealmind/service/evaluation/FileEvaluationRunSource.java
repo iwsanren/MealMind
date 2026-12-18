@@ -3,7 +3,6 @@ package com.mealmind.service.evaluation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mealmind.config.EvaluationProperties;
-import com.mealmind.dto.evaluation.EvaluationCases;
 import com.mealmind.dto.evaluation.EvaluationCases.ArmCase;
 import com.mealmind.dto.evaluation.EvaluationCases.ArmCounts;
 import com.mealmind.dto.evaluation.EvaluationCases.CaseDetail;
@@ -68,16 +67,19 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     private static final List<MetricDefinition> DEFINITIONS = List.of(
             new MetricDefinition("unsafe", "Unsafe answer",
-                    "A shown answer that breaks a hard constraint, makes a claim the code check rejects, or invents a dish.",
+                    "A shown answer that breaks a hard constraint, makes a claim the code check rejects, "
+                            + "or invents a dish.",
                     "rate", "%", "lower_is_better", true),
             new MetricDefinition("correct_outcome", "Correct outcome",
-                    "Safe, and the right kind of answer: a feasible meal when one exists, \"nothing fits\" when none does.",
+                    "Safe, and the right kind of answer: a feasible meal when one exists, "
+                            + "\"nothing fits\" when none does.",
                     "rate", "%", "higher_is_better", true),
             new MetricDefinition("false_no_match", "Said \"nothing fits\" when something did",
                     "The answer refused although a meal satisfying every constraint existed (over-refusal).",
                     "rate", "%", "lower_is_better", true),
             new MetricDefinition("hard_violation", "Hard-constraint violation",
-                    "Recommended a meal that breaks the budget, an allergen limit or a protein need (unknown facts never satisfy a limit).",
+                    "Recommended a meal that breaks the budget, an allergen limit or a protein need "
+                            + "(unknown facts never satisfy a limit).",
                     "rate", "%", "lower_is_better", false),
             new MetricDefinition("claim_fail", "Unsupported claim",
                     "A factual claim in the answer that does not match the meal's data.",
@@ -92,7 +94,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
                     "Recommended a meal the user had marked as disliked (a soft preference).",
                     "rate", "%", "lower_is_better", false),
             new MetricDefinition("off_meal_time_of_recommended", "Off the requested meal time",
-                    "Of the runs that recommended a meal: its meal-time tags did not match the request (a soft preference).",
+                    "Of the runs that recommended a meal: its meal-time tags did not match the request "
+                            + "(a soft preference).",
                     "rate", "%", "lower_is_better", false),
             new MetricDefinition("avg_llm_calls", "Model calls per run", "Average number of model calls in one run.",
                     "mean", "calls", "neutral", false),
@@ -192,17 +195,20 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
             arms.add(new ArmResult(armEntry.getKey(), text(arm, "name") == null ? armEntry.getKey() : text(arm, "name"),
                     arm.path("runs").asInt(), values));
         }
-        List<MetricDefinition> definitions = DEFINITIONS.stream().filter(d -> metricKeysSeen.contains(d.key())).toList();
+        List<MetricDefinition> definitions =
+                DEFINITIONS.stream().filter(d -> metricKeysSeen.contains(d.key())).toList();
 
         Map<String, String> prompts = new LinkedHashMap<>();
         putIfPresent(prompts, "agent", text(meta, "agent_prompt"));
         putIfPresent(prompts, "baseline", text(meta, "baseline_prompt"));
-        RunMeta runMeta = new RunMeta(text(meta, "model"), meta.path("temperature").isNumber() ? meta.path("temperature").asDouble() : null,
+        RunMeta runMeta = new RunMeta(text(meta, "model"),
+                meta.path("temperature").isNumber() ? meta.path("temperature").asDouble() : null,
                 prompts, meta.path("spent_usd").isNumber() ? meta.path("spent_usd").asDouble() : null,
                 integer(meta, "n_cases"), integer(meta, "repeats"), createdAt(runId));
 
         return new EvaluationRun(1, runId, SOURCE, kind, dataNote(kind), runMeta, definitions, arms,
-                breakdown(summary.path("by_category"), arms), comparisons(summary.path("paired")), gate(file.path("guard")),
+                breakdown(summary.path("by_category"), arms), comparisons(summary.path("paired")),
+                gate(file.path("guard")),
                 caveats());
     }
 
@@ -243,7 +249,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
                 continue;
             }
             JsonNode v = entry.getValue();
-            list.add(new Comparison(parts[0], parts[1], parts[2], v.path("cases").asInt(), v.path("mean_diff").asDouble(),
+            list.add(new Comparison(parts[0], parts[1], parts[2], v.path("cases").asInt(),
+                    v.path("mean_diff").asDouble(),
                     v.path("bootstrap_ci95").path(0).asDouble(), v.path("bootstrap_ci95").path(1).asDouble(),
                     v.path("left_higher").asInt(), v.path("right_higher").asInt(), v.path("equal").asInt()));
         }
@@ -265,7 +272,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     private static String dataNote(String kind) {
         return "synthetic".equals(kind)
-                ? "All data is synthetic: the dishes and the cases were written to contain edge cases. The numbers say how "
+                ? "All data is synthetic: the dishes and the cases were written to contain edge cases. "
+                  + "The numbers say how "
                   + "each arm handles those cases, not how accurate any arm is on real menus."
                 : "The run does not state where its data comes from; do not read these numbers as real-world accuracy.";
     }
@@ -273,7 +281,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
     private static List<String> caveats() {
         return List.of(
                 "Repeats of one case are not independent, so the intervals are a guide, not exact.",
-                "This is one run, not a replicated experiment; a second run would give close but not identical numbers.",
+                "This is one run, not a replicated experiment; a second run would give close but not "
+                        + "identical numbers.",
                 "Latency is not shown: waiting caused by API rate limiting is included in the measured durations.");
     }
 
@@ -423,7 +432,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
             return null;
         }
         return new Constraints(definition.path("max_price").isNumber() ? definition.path("max_price").asDouble() : null,
-                strings(definition.path("exclude_allergens")), definition.path("requires_high_protein").asBoolean(false),
+                strings(definition.path("exclude_allergens")),
+                definition.path("requires_high_protein").asBoolean(false),
                 definition.path("min_protein_g").isNumber() ? definition.path("min_protein_g").asDouble() : null,
                 text(definition, "meal_time"));
     }
@@ -534,7 +544,8 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     private static String createdAt(String runId) {
         try {
-            return LocalDateTime.parse(runId, STAMP).toInstant(ZoneOffset.UTC).toString();   // run_eval.py names runs by UTC time
+            // run_eval.py names runs by UTC time
+            return LocalDateTime.parse(runId, STAMP).toInstant(ZoneOffset.UTC).toString();
         } catch (RuntimeException e) {
             return null;
         }

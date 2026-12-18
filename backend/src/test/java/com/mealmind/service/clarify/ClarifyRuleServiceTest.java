@@ -78,4 +78,20 @@ class ClarifyRuleServiceTest {
         assertThat(clarifyRuleService.fallbackQuestion(List.of("scene")))
                 .isEqualTo("Just to confirm - what matters most this time: flavor, a health goal, or convenience?");
     }
+
+    @Test
+    void sceneOrConvenienceAloneAlsoSkipsTheHealthGoalQuestion() {
+        SlotBundle withScene = bundle(List.of("Lunch"), List.of(), List.of(), List.of(), List.of("Office"), List.of());
+        SlotBundle withConvenience = bundle(List.of("Lunch"), List.of(), List.of(), List.of(), List.of(),
+                List.of("Quick"));
+
+        assertThat(clarifyRuleService.missingSlots(withScene)).isEmpty();
+        assertThat(clarifyRuleService.missingSlots(withConvenience)).isEmpty();
+    }
+
+    @Test
+    void aNullMissingListGetsTheGenericQuestion() {
+        assertThat(clarifyRuleService.fallbackQuestion(null))
+                .isEqualTo("Would you rather go by flavor, or by a goal like light or filling?");
+    }
 }

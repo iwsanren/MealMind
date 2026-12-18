@@ -21,7 +21,8 @@ public class MealService {
 
     private final MealMapper mealMapper;
     private final JsonService jsonService;
-    private static final int SEARCH_LIMIT = 50; // Max rows pulled from DB in one recall; ranking later trims to a top-N.
+    // Max rows pulled from DB in one recall; ranking later trims to a top-N.
+    private static final int SEARCH_LIMIT = 50;
 
     public MealService(MealMapper mealMapper, JsonService jsonService) {
         this.mealMapper = mealMapper;

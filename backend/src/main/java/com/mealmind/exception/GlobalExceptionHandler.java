@@ -24,7 +24,9 @@ public class GlobalExceptionHandler {
         return Map.of("message", e.getMessage());
     }
 
-    /** A query or path parameter of the wrong type (e.g. limit=abc) is the caller's mistake -> 400, not a server error. */
+    /**
+     * A query or path parameter of the wrong type (e.g. limit=abc) is the caller's mistake -> 400, not a server error.
+     */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> handleBadParameter(MethodArgumentTypeMismatchException e) {

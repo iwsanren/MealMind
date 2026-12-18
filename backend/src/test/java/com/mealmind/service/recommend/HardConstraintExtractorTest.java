@@ -30,6 +30,7 @@ class HardConstraintExtractorTest {
             "15 bucks max|15",
             "budget is 9|9",
             "less than $10 and under $7|7",
+            "under $7 and less than $10|7",   // the lower one wins whatever the order
             // euros: symbol before or after the number, a word, a cue word, and a decimal comma
             "dinner under €15, please|15",
             "Under € 15.|15",
@@ -116,5 +117,21 @@ class HardConstraintExtractorTest {
         assertThat(extractor.violates(meal("1", List.of("milk", "shellfish")), shellfish)).isTrue();
         assertThat(extractor.violates(meal("1", null), shellfish)).isTrue();          // unknown allergens
         assertThat(extractor.violates(meal(null, null), new HardConstraints(null, Set.of(), false))).isFalse();
+    }
+
+    @Test
+    void anAllergenOrABudgetAloneCountsAsAConstraint() {
+        assertThat(new HardConstraints(null, Set.of("milk"), false).any()).isTrue();
+        assertThat(new HardConstraints(new BigDecimal("10"), Set.of(), false).any()).isTrue();
+        assertThat(new HardConstraints(null, Set.of(), false).any()).isFalse();
+    }
+
+    @Test
+    void aMealWithNoFactsAtAllViolatesAnyConstraintThatIsSet() {
+        MealItem noFacts = new MealItem(1L, SourceMode.PUBLIC, null, "m", SlotBundle.empty(), null, 0d);
+
+        assertThat(extractor.violates(noFacts, new HardConstraints(new BigDecimal("15"), Set.of(), false))).isTrue();
+        assertThat(extractor.violates(noFacts, new HardConstraints(null, Set.of("milk"), false))).isTrue();
+        assertThat(extractor.violates(noFacts, new HardConstraints(null, Set.of(), false))).isFalse();
     }
 }

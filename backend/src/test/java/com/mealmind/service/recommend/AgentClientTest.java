@@ -138,4 +138,36 @@ class AgentClientTest {
         assertThat(AgentClient.classify(wrappedWhileReadingBody)).isEqualTo("AGENT_TIMEOUT");
         assertThat(AgentClient.classify(connectTimeout)).isEqualTo("AGENT_UNREACHABLE");
     }
+
+    @Test
+    void aBodyThatIsJsonNullIsABadResponse() throws IOException {
+        assertThatThrownBy(() -> clientFor(200, "null", 0, 2000, null).recommend(request()))
+                .isInstanceOfSatisfying(AgentCallException.class,
+                        e -> assertThat(e.reason()).isEqualTo("AGENT_BAD_RESPONSE"));
+    }
+
+    @Test
+    void aTimeoutWithoutAMessageIsAReadTimeoutAndOtherErrorsAreClassifiedByTheirType() {
+        var noMessage = new org.springframework.web.client.ResourceAccessException("I/O error",
+                new java.net.SocketTimeoutException());
+        var refused = new org.springframework.web.client.ResourceAccessException("I/O error",
+                new java.net.ConnectException("Connection refused"));
+        var garbage = new org.springframework.web.client.RestClientException("Error while extracting response");
+
+        assertThat(AgentClient.classify(noMessage)).isEqualTo("AGENT_TIMEOUT");
+        assertThat(AgentClient.classify(refused)).isEqualTo("AGENT_UNREACHABLE");
+        assertThat(AgentClient.classify(garbage)).isEqualTo("AGENT_BAD_RESPONSE");
+    }
+
+    @Test
+    void anExceptionThatIsItsOwnCauseDoesNotSendTheClassifierIntoALoop() {
+        var selfCaused = new org.springframework.web.client.RestClientException("odd") {
+            @Override
+            public synchronized Throwable getCause() {
+                return this;
+            }
+        };
+
+        assertThat(AgentClient.classify(selfCaused)).isEqualTo("AGENT_BAD_RESPONSE");
+    }
 }

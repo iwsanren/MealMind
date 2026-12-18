@@ -49,7 +49,8 @@ public class HardConstraintExtractor {
     // by a third digit ("1,200") is a thousands separator and never a price. No \b after "€": it is not a word
     // character, so there is no word boundary between "€" and a space.
     private static final String MONEY_NUMBER = "(\\d+(?:[.,]\\d{1,2})?)";
-    private static final String NOT_A_UNIT = "(?!\\d)(?![.,]\\d)(?!\\s*(?:min|hour|hr|cal|kcal|kg|g\\b|gram|mg|%|oz|lb))";
+    private static final String NOT_A_UNIT =
+            "(?!\\d)(?![.,]\\d)(?!\\s*(?:min|hour|hr|cal|kcal|kg|g\\b|gram|mg|%|oz|lb))";
     private static final Pattern BUDGET = Pattern.compile(
             "(?:under|below|less than|cheaper than|within|up to|at most|no more than|max(?:imum)?(?: of)?"
                     + "|budget(?: of| is)?|<=?)\\s*(?:(?:usd|eur|us)\\s*)?[€$]?\\s*" + MONEY_NUMBER + NOT_A_UNIT
@@ -113,7 +114,8 @@ public class HardConstraintExtractor {
             if (facts == null || facts.allergens() == null) {
                 return true;
             }
-            return facts.allergens().stream().anyMatch(a -> constraints.excludeAllergens().contains(a.toLowerCase(Locale.ROOT)));
+            return facts.allergens().stream()
+                    .anyMatch(a -> constraints.excludeAllergens().contains(a.toLowerCase(Locale.ROOT)));
         }
         return false;
     }
