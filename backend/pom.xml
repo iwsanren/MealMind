@@ -19,6 +19,10 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Coverage gate floors (see the jacoco check execution below). Override on the command line,
+             e.g. mvn verify -Djacoco.line.min=0.92 -->
+        <jacoco.line.min>0.90</jacoco.line.min>
+        <jacoco.branch.min>0.75</jacoco.branch.min>
     </properties>
 
     <dependencies>
@@ -73,9 +77,68 @@
                 <configuration>
                     <!-- Byte Buddy (Mockito's inline mock maker) doesn't yet recognize
                          newer JDK class-file versions and aborts instead of attaching;
-                         this tells it to attempt instrumentation anyway. -->
-                    <argLine>-Dnet.bytebuddy.experimental=true</argLine>
+                         this tells it to attempt instrumentation anyway.
+                         @{argLine} is filled in by jacoco:prepare-agent (late property evaluation); a plain
+                         literal here would replace it and the JaCoCo agent would never be attached. -->
+                    <argLine>@{argLine} -Dnet.bytebuddy.experimental=true</argLine>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.14</version>
+                <configuration>
+                    <!-- Left out of both the agent and the report: code with no decisions to test.
+                         dto: request/response data carriers; entity: MyBatis row mappings;
+                         config: Spring wiring; MealMindApplication: only main(). -->
+                    <excludes>
+                        <exclude>com/mealmind/dto/**</exclude>
+                        <exclude>com/mealmind/entity/**</exclude>
+                        <exclude>com/mealmind/config/**</exclude>
+                        <exclude>com/mealmind/MealMindApplication.class</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.line.min}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.branch.min}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
