@@ -98,4 +98,15 @@ class InternalTraceControllerTest {
     void malformedJsonBodyIsCurrentlyA500() throws Exception {
         write("{not json").andExpect(status().isInternalServerError());
     }
+
+    @Test
+    void anOversizeStatusIsA400AndAMissingDurationIsAccepted() throws Exception {
+        write(VALID.replace("SUCCESS", "x".repeat(33))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("status")));
+
+        write(VALID.replace("\"durationMs\":1234,", "")).andExpect(status().isOk());
+        ArgumentCaptor<RequestTraceRow> row = ArgumentCaptor.forClass(RequestTraceRow.class);
+        verify(agentTraceService).insert(row.capture());
+        assertThat(row.getValue().getDurationMs()).isNull();
+    }
 }

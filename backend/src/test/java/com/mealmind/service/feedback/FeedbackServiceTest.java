@@ -66,4 +66,15 @@ class FeedbackServiceTest {
         assertThat(row.getRating()).isEqualTo(2);
         assertThat(row.getReason()).isEqualTo("too spicy");
     }
+
+    @Test
+    void missingRequestSessionIdOrActionIsRejectedWithoutWriting() {
+        assertThatThrownBy(() -> feedbackService.save(1L, null))
+                .isInstanceOf(MealException.class).hasMessageContaining("sessionId");
+        assertThatThrownBy(() -> feedbackService.save(1L, new FeedbackRequest(null, 1L, "like", null, null)))
+                .isInstanceOf(MealException.class).hasMessageContaining("sessionId");
+        assertThatThrownBy(() -> feedbackService.save(1L, new FeedbackRequest("sess_abc", 1L, null, null, null)))
+                .isInstanceOf(MealException.class).hasMessageContaining("action");
+        assertThat(feedbackMapper.inserted).isEmpty();
+    }
 }

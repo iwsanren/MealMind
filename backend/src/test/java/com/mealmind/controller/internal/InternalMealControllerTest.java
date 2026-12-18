@@ -107,4 +107,10 @@ class InternalMealControllerTest {
         search("{\"sourceMode\":\"PERSONAL\"}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("userId is required for PERSONAL search"));
     }
+
+    @Test
+    void aBlankSourceModeIsA400LikeAMissingOne() throws Exception {
+        search("{\"sourceMode\":\"   \"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("sourceMode")));
+    }
 }

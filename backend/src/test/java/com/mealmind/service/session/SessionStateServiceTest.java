@@ -142,4 +142,98 @@ class SessionStateServiceTest {
                 .isInstanceOf(MealException.class);
         assertThat(sessionMapper.findById("sess_missing", 7L)).isNull();               // and nothing was inserted
     }
+
+    private void seedRow(String id, Long userId, String phase, String slots, String lastRecommendations) {
+        SessionRow row = new SessionRow();
+        row.setId(id);
+        row.setUserId(userId);
+        row.setPhase(phase);
+        row.setSlots(slots);
+        row.setLastRecommendations(lastRecommendations);
+        sessionMapper.seed(row);
+    }
+
+    @Test
+    void noSessionIdOrABlankOneStartsAFreshPersistedSession() {
+        SessionState withNull = sessionStateService.loadOrCreate(null, 3L, SourceMode.PUBLIC);
+        SessionState withBlank = sessionStateService.loadOrCreate("  ", 3L, SourceMode.PERSONAL);
+
+        assertThat(withNull.sessionId()).startsWith("sess_");
+        assertThat(withBlank.sessionId()).startsWith("sess_").isNotEqualTo(withNull.sessionId());
+        assertThat(withBlank.sourceMode()).isEqualTo(SourceMode.PERSONAL);
+        // both really were written, so the next turn can find them
+        assertThat(sessionMapper.findById(withNull.sessionId(), 3L)).isNotNull();
+        assertThat(sessionMapper.findById(withBlank.sessionId(), 3L)).isNotNull();
+    }
+
+    @Test
+    void anUnknownSessionIdIsCreatedUnderThatSameIdForThatUser() {
+        SessionState state = sessionStateService.loadOrCreate("sess_picked_by_caller", 3L, SourceMode.PUBLIC);
+
+        assertThat(state.sessionId()).isEqualTo("sess_picked_by_caller");
+        assertThat(state.phase()).isEqualTo(SessionPhase.START);
+        assertThat(sessionMapper.findById("sess_picked_by_caller", 3L)).isNotNull();
+        assertThat(sessionMapper.findById("sess_picked_by_caller", 4L)).isNull();
+    }
+
+    @Test
+    void savingASessionThatDoesNotExistForThisUserFails() {
+        SessionState ghost = SessionState.fresh("sess_ghost", 3L, SourceMode.PUBLIC);
+        SessionState someoneElses = SessionState.fresh(
+                sessionStateService.create(3L, SourceMode.PUBLIC).sessionId(), 4L, SourceMode.PUBLIC);
+
+        assertThatThrownBy(() -> sessionStateService.save(ghost))
+                .isInstanceOf(MealException.class).hasMessageContaining("save failed");
+        assertThatThrownBy(() -> sessionStateService.save(someoneElses))   // right id, wrong user
+                .isInstanceOf(MealException.class);
+    }
+
+    @Test
+    void aRowWithNoPhaseSlotsOrRecommendationsLoadsAsAnEmptyStartSession() {
+        seedRow("sess_empty", 1L, null, null, null);
+        seedRow("sess_blank", 1L, "START", "  ", " ");
+
+        for (String id : List.of("sess_empty", "sess_blank")) {
+            SessionState state = sessionStateService.loadOrCreate(id, 1L, SourceMode.PUBLIC);
+
+            assertThat(state.phase()).isEqualTo(SessionPhase.START);
+            assertThat(state.slots().isEmpty()).isTrue();
+            assertThat(state.lastRecommendations()).isEmpty();
+        }
+    }
+
+    @Test
+    void theSavedSourceModeWinsOverTheRequestOne() {
+        SessionState created = sessionStateService.create(1L, SourceMode.PERSONAL);
+
+        SessionState loaded = sessionStateService.loadOrCreate(created.sessionId(), 1L, SourceMode.PUBLIC);
+
+        assertThat(loaded.sourceMode()).isEqualTo(SourceMode.PERSONAL);
+    }
+
+    @Test
+    void aMissingOrUnknownSavedSourceModeFallsBackToTheRequestOne() {
+        seedRow("sess_nometa", 1L, "START", "{}", "[]");
+        seedRow("sess_dirty", 1L, "START", "{\"_meta\":{\"sourceMode\":\"MOON\"}}", "[]");
+        seedRow("sess_blankmode", 1L, "START", "{\"_meta\":{\"sourceMode\":\" \"}}", "[]");
+
+        for (String id : List.of("sess_nometa", "sess_dirty", "sess_blankmode")) {
+            assertThat(sessionStateService.loadOrCreate(id, 1L, SourceMode.PERSONAL).sourceMode())
+                    .as(id).isEqualTo(SourceMode.PERSONAL);
+        }
+    }
+
+    @Test
+    void aStateWithoutSourceModeOrRecommendationsIsStoredWithoutFailing() {
+        SessionState created = sessionStateService.create(1L, SourceMode.PUBLIC);
+        SessionState bare = new SessionState(created.sessionId(), 1L, SessionPhase.START, null,
+                SlotBundle.empty(), null);
+
+        sessionStateService.save(bare);
+
+        assertThat(sessionMapper.rows.get(created.sessionId()).getLastRecommendations()).isEqualTo("[]");
+        SessionState reloaded = sessionStateService.loadOrCreate(created.sessionId(), 1L, SourceMode.PERSONAL);
+        assertThat(reloaded.sourceMode()).isEqualTo(SourceMode.PERSONAL);   // nothing saved -> request mode
+        assertThat(reloaded.lastRecommendations()).isEmpty();
+    }
 }
