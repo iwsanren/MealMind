@@ -87,6 +87,15 @@ def test_ping_upstream_error_returns_502_without_leaking_key():
     assert "sk-test-secret" not in response.text
 
 
+def test_ping_connection_failure_returns_502_with_a_generic_message():
+    # A failure that never got an HTTP status (no connection) takes the other except branch in /ping.
+    error = openai.APIConnectionError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    use(FakeClient(error=error))
+    response = TestClient(app).post("/ping")
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Could not reach OpenAI"
+
+
 def test_client_is_created_once_and_reused(monkeypatch):
     created = []
 

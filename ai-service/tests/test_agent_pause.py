@@ -5,8 +5,14 @@ import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from app.agent import Status
-from app.agent_graph import (RunFinished, RunNotFound, build_agent_graph, read_paused, resume_agent_graph,
-                             run_agent_graph)
+from app.agent_graph import (
+    RunFinished,
+    RunNotFound,
+    build_agent_graph,
+    read_paused,
+    resume_agent_graph,
+    run_agent_graph,
+)
 from app.fake_backend import FakeBackend
 from app.tools import AgentTools, RunContext
 from tests.conftest import SLOT_OPTIONS, meal, run

@@ -16,14 +16,14 @@ import random
 import time
 from collections import deque
 from dataclasses import dataclass
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import openai
 from pydantic import ValidationError
 
-from app.agent import AgentRun, Status, response_format, run_agent
+from app.agent import AgentRun, response_format, run_agent
 from app.fake_backend import FakeBackend, risk_result
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt, load_baseline_prompt
@@ -464,7 +464,7 @@ async def run_evaluation(client: Any, *, arms: list[str], cases: list[dict[str, 
 
     async def one(arm: str, case: dict[str, Any], repeat: int) -> None:
         async with semaphore:
-            for attempt in range(1 + infrastructure_retries):
+            for _attempt in range(1 + infrastructure_retries):
                 if arm == "C":
                     r = await run_agent_arm(client, case, catalog, slot_options, nutrition, model=model, temperature=temperature,
                                             spend=spend, prompt_version=agent_prompt_version, repeat=repeat)

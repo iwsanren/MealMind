@@ -14,7 +14,7 @@ or a failing tool; it ends the run with a status instead.
 import json
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 

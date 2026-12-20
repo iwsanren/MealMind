@@ -1,7 +1,6 @@
 """The evaluation harness itself: dataset integrity, scoring, the three arms (scripted model), statistics, report."""
 
 import asyncio
-import copy
 import json
 from types import SimpleNamespace
 
@@ -11,8 +10,7 @@ from app.config import DEFAULT_NUTRITION_FILE
 from app.nutrition import NutritionReference
 from app.schemas import ALLERGEN_TOKENS
 from app.spend import SpendTracker, cost_usd
-from evaluation import build_dataset as bd
-from evaluation import harness as h
+from evaluation import build_dataset as bd, harness as h
 from tests.test_agent import FakeLLM, final_reply, tool_reply
 
 CATALOG = h.load_catalog()

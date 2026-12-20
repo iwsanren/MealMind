@@ -171,6 +171,29 @@
                     </execution>
                 </executions>
             </plugin>
+            <plugin>
+                <!-- Declared last on purpose: it is the slowest check, so the quick ones (Checkstyle, JaCoCo) report
+                     first. Bound to verify (it needs the compiled classes), so mvn test is not slowed down.
+                     4.9.8.5 is the newest release that runs on Maven 3.8.1; 4.10.x needs 3.8.9 or later. -->
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.9.8.5</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Medium</threshold>
+                    <excludeFilterFile>${project.basedir}/config/spotbugs/exclude.xml</excludeFilterFile>
+                    <failOnError>true</failOnError>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>spotbugs</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>

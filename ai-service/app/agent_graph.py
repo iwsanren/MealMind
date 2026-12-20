@@ -35,8 +35,17 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import ValidationError
 
-from app.agent import (_FORCED_NOTES, AgentRun, Status, Usage, _forced_final_reason, _issue_lines, _loads_or_raw,
-                       final_event, response_format)
+from app.agent import (
+    _FORCED_NOTES,
+    AgentRun,
+    Status,
+    Usage,
+    _forced_final_reason,
+    _issue_lines,
+    _loads_or_raw,
+    final_event,
+    response_format,
+)
 from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd

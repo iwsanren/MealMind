@@ -2,6 +2,7 @@
 
 import asyncio
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -76,7 +77,9 @@ def test_an_llm_failure_is_a_status_not_an_http_error(backend):
                 @staticmethod
                 async def create(**kwargs):
                     import openai
-                    raise openai.APIConnectionError(request=None)
+                    # A real request object: newer openai releases read request.headers in the constructor.
+                    raise openai.APIConnectionError(
+                        request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
 
     response = use(Boom, backend).post("/v1/recommend", json=BODY)
     assert response.status_code == 200

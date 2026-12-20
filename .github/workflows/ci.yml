@@ -1,0 +1,129 @@
+name: CI
+
+# Runs the same commands as the local quality gates, on a clean machine, for every pull request and for main.
+# Three independent jobs run in parallel. There is no path filter on purpose: a job skipped by a filter shows up as
+# "pending" for a required check, and the whole run takes only a few minutes.
+#
+# CI never calls the real OpenAI API:
+# - this file does not use repository secrets and does not set an API key (a guard step below enforces that),
+# - the ai-service tests block every non-loopback connection and ignore backend/.env (tests/conftest.py),
+# - the backend keeps the agent switched off; its one HTTP test talks to a local server on 127.0.0.1.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      # The integration tests need a real MySQL (SQL rules such as "unknown is not satisfied" live in MealMapper.xml).
+      # Flyway builds the schema on startup; the tests roll back with @Transactional. The credentials are throwaway
+      # values that exist only for this one container.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: mealmind
+          MYSQL_USER: mealmind
+          MYSQL_PASSWORD: ci-only-password
+          MYSQL_ROOT_PASSWORD: ci-only-root-password
+        ports:
+          - 3306:3306
+        # GitHub waits until this check passes before it starts the steps.
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-root-password"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/mealmind?serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: mealmind
+      SPRING_DATASOURCE_PASSWORD: ci-only-password
+      MEALMIND_AGENT_ENABLED: "false"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      # Tests, JaCoCo gate (line 90%, branch 80%), Checkstyle and SpotBugs all run in the verify phase.
+      - name: Build, test and run the quality gates
+        run: mvn -B -ntp verify
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: |
+            backend/target/surefire-reports
+            backend/target/site/jacoco
+            backend/target/spotbugsXml.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ai-service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v7
+      - name: Guard - workflows must not use secrets or an OpenAI key
+        working-directory: .
+        run: |
+          if grep -nE 'secrets[.]|OPENAI_API_[K]EY' .github/workflows/*.yml; then
+            echo "::error::A workflow uses secrets or an API key. CI must never call the real OpenAI API."
+            exit 1
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-service/pyproject.toml
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      # --config is needed: evaluation/ sits outside ai-service/, so ruff would not find the settings on its own.
+      - name: Lint (ai-service and evaluation)
+        run: ruff check --config pyproject.toml . ../evaluation
+      # Fake model only. The coverage gate (90%, lines and branches combined) comes from pyproject.toml.
+      - name: Test with coverage
+        run: python -m pytest --cov
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test with coverage
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build

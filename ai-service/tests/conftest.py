@@ -1,7 +1,11 @@
 import asyncio
+import ipaddress
+import socket
+from asyncio import proactor_events
 
 import pytest
 
+from app.config import Settings, get_settings
 from app.fake_backend import FakeBackend
 
 _CONFIG_ENV_VARS = [
@@ -16,6 +20,82 @@ def isolated_env(monkeypatch):
     """Settings reads real environment variables; a developer shell must not change test outcomes."""
     for name in _CONFIG_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def settings_ignore_the_env_file(monkeypatch):
+    """Settings also reads backend/.env, which on a developer machine holds a real API key.
+
+    Passing _env_file=None in every test is easy to forget once, so switch the file off at the source. Explicit
+    Settings(_env_file=...) calls still work. get_settings() is cached, so a Settings built before this patch (or by
+    an earlier test) must not survive into this one.
+    """
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _is_local(address) -> bool:
+    """True for loopback and for addresses that cannot leave the machine; everything else is external."""
+    if not isinstance(address, (tuple, list)):
+        return True  # AF_UNIX path
+    host = address[0]
+    if host is None:
+        return True  # bind-style lookup, no remote peer
+    if isinstance(host, bytes):  # asyncio passes host names to getaddrinfo as bytes
+        host = host.decode("ascii", "replace")
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%")[0]).is_loopback  # "%" is an IPv6 scope id
+    except ValueError:
+        return False
+
+
+def _blocked(address) -> OSError:
+    return OSError(f"blocked: tests may only talk to loopback, not {address!r}")
+
+
+@pytest.fixture(autouse=True)
+def no_external_network(monkeypatch):
+    """Fail any test that tries to leave the machine, so a mistake can never reach the real OpenAI API (and its bill).
+
+    Loopback stays open: the event loop's own socketpair and the localhost:8080 probe of the parity tests need it.
+    Three layers, because no single hook sees every path:
+    - DNS lookups (host names such as api.openai.com),
+    - socket.connect (the selector event loop, plain sockets),
+    - the Windows Proactor loop's sock_connect, which connects to a literal IP without DNS or socket.connect.
+    """
+    real_getaddrinfo = socket.getaddrinfo
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+    real_sock_connect = proactor_events.BaseProactorEventLoop.sock_connect
+
+    def getaddrinfo(host, *args, **kwargs):
+        if not _is_local((host,)):
+            raise _blocked(host)
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    def connect(self, address):
+        if not _is_local(address):
+            raise _blocked(address)
+        return real_connect(self, address)
+
+    def connect_ex(self, address):
+        if not _is_local(address):
+            raise _blocked(address)
+        return real_connect_ex(self, address)
+
+    async def sock_connect(self, sock, address):
+        if not _is_local(address):
+            raise _blocked(address)
+        return await real_sock_connect(self, sock, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    monkeypatch.setattr(proactor_events.BaseProactorEventLoop, "sock_connect", sock_connect)
 
 
 def run(coro):
