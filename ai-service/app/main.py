@@ -6,12 +6,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from openai import AsyncOpenAI
 
 from app import llm
+from app.agent_graph import RunFinished, RunNotFound
 from app.backend import BackendClient
 from app.config import Settings, get_settings
 from app.nutrition import NutritionReference
-from app.agent_graph import RunFinished, RunNotFound
-from app.recommend import (RecommendRequest, RecommendResponse, ResumeRequest, resume_recommendation,
-                           run_recommendation)
+from app.recommend import RecommendRequest, RecommendResponse, ResumeRequest, resume_recommendation, run_recommendation
 
 logger = logging.getLogger("ai-service")
 
@@ -40,7 +39,7 @@ def get_client(request: Request, settings: Settings = Depends(get_settings)) -> 
         try:
             client = llm.make_client(settings)
         except llm.LlmNotConfigured:
-            raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured")
+            raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured") from None
         request.app.state.llm_client = client
     return client
 
@@ -91,10 +90,10 @@ async def ping(
     except openai.APIStatusError as e:
         # Log only the status code and class; never the request, headers or key.
         logger.warning("OpenAI call failed: %s (status %s)", type(e).__name__, e.status_code)
-        raise HTTPException(status_code=502, detail=f"OpenAI returned HTTP {e.status_code}")
+        raise HTTPException(status_code=502, detail=f"OpenAI returned HTTP {e.status_code}") from e
     except openai.OpenAIError as e:
         logger.warning("OpenAI call failed: %s", type(e).__name__)
-        raise HTTPException(status_code=502, detail="Could not reach OpenAI")
+        raise HTTPException(status_code=502, detail="Could not reach OpenAI") from e
     return {"status": "ok", "model": settings.openai_model, "reply": reply}
 
 
@@ -138,8 +137,8 @@ async def resume(
         return await resume_recommendation(thread_id, body, client=client, backend=backend, nutrition=nutrition,
                                            settings=settings, checkpointer=checkpointer)
     except RunNotFound:
-        raise HTTPException(status_code=404, detail="no paused run with this id")
+        raise HTTPException(status_code=404, detail="no paused run with this id") from None
     except RunFinished:
-        raise HTTPException(status_code=409, detail="this run has already finished")
+        raise HTTPException(status_code=409, detail="this run has already finished") from None
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
