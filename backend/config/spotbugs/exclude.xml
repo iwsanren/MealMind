@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs exclusions for the backend (see spotbugs-maven-plugin in pom.xml).
+    Baseline at the time the gate was added: 148 findings, all medium: 146 EI_EXPOSE_REP / EI_EXPOSE_REP2 in 44
+    classes, 2 NP_*. Everything here is excluded by NAMED CLASS (and, for the NP_* cases, by method): there is no
+    package-wide wildcard, so a new class is checked until someone reviews it and adds it on purpose.
+    EI_EXPOSE_REP = a getter returns an internal mutable list/map; EI_EXPOSE_REP2 = a constructor or setter stores a
+    mutable object it was given. Both are only a defect if some caller later mutates the shared object. At the time
+    of writing, a scan of every call site in src/main and src/test found no caller that does (the only mutation
+    attempts are tests asserting that SlotBundle's lists are immutable). If a caller starts mutating one of these
+    collections, remove that class from the list below and copy defensively (List.copyOf) in its constructor instead.
+-->
+<FindBugsFilter>
+
+    <!-- A. dto records: request/response data carriers. Each list/map is built fresh by whoever creates the record (Jackson, a MyBatis result mapping or one mapper method) and is only read afterwards. -->
+    <Match>
+        <Or>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$ArmCase"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$CaseDetail"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$CasePage"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$CaseRow"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$Constraints"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationCases$Repeat"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun$ArmResult"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun$Breakdown"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun$BreakdownGroup"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun$Gate"/>
+            <Class name="com.mealmind.dto.evaluation.EvaluationRun$RunMeta"/>
+            <Class name="com.mealmind.dto.internal.InternalMealSearchRequest"/>
+            <Class name="com.mealmind.dto.internal.InternalMealSearchResponse"/>
+            <Class name="com.mealmind.dto.internal.RecentFeedbackResponse"/>
+            <Class name="com.mealmind.dto.meal.MealRequest"/>
+            <Class name="com.mealmind.dto.meal.MealResponse"/>
+            <Class name="com.mealmind.dto.recommend.RecommendResponse"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- B. model, output and service.recommend records: values passed between services. Nobody mutates a list after handing it to one of these records; SlotBundle even normalises its lists to immutable ones in its compact constructor (tests assert that), which SpotBugs cannot see. -->
+    <Match>
+        <Or>
+            <Class name="com.mealmind.model.MealFacts"/>
+            <Class name="com.mealmind.model.MealRankRequest"/>
+            <Class name="com.mealmind.model.MealSearchRequest"/>
+            <Class name="com.mealmind.model.SessionState"/>
+            <Class name="com.mealmind.model.SlotBundle"/>
+            <Class name="com.mealmind.output.ParseResult"/>
+            <Class name="com.mealmind.output.RecommendationOutput"/>
+            <Class name="com.mealmind.service.recommend.AgentClient$AgentRequest"/>
+            <Class name="com.mealmind.service.recommend.HardConstraintExtractor$HardConstraints"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- C. Spring beans and configuration classes: singletons whose flagged fields are injected collaborators (mappers, ObjectMapper, other services), shared by design. Two are not collaborators: PromptProperties.versions is bound once by Spring and only read afterwards (PromptManager.get), and EvaluationService only streams its injected list of sources. -->
+    <Match>
+        <Or>
+            <Class name="com.mealmind.controller.MealController"/>
+            <Class name="com.mealmind.controller.internal.InternalTraceController"/>
+            <Class name="com.mealmind.controller.session.SessionController"/>
+            <Class name="com.mealmind.controller.trace.AgentTraceController"/>
+            <Class name="com.mealmind.output.OutputParser"/>
+            <Class name="com.mealmind.prompt.PromptManager"/>
+            <Class name="com.mealmind.prompt.PromptProperties"/>
+            <Class name="com.mealmind.service.evaluation.EvaluationService"/>
+            <Class name="com.mealmind.service.evaluation.FileEvaluationRunSource"/>
+            <Class name="com.mealmind.service.feedback.FeedbackService"/>
+            <Class name="com.mealmind.service.feedback.RecentFeedbackService"/>
+            <Class name="com.mealmind.service.meal.MealSearchService"/>
+            <Class name="com.mealmind.service.meal.MealService"/>
+            <Class name="com.mealmind.service.recommend.RecommendationService"/>
+            <Class name="com.mealmind.service.session.SessionStateService"/>
+            <Class name="com.mealmind.service.trace.AgentTraceService"/>
+            <Class name="com.mealmind.util.JsonService"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- FileEvaluationRunSource.feasible returns a Boolean on purpose: true, false or null for "the results file
+         has no such field". That is a deliberate three-state value (unknown is not satisfied): it is stored in the
+         nullable feasibleExists field of the response DTOs, which the frontend types as boolean | null.
+         Turning it into an enum is a possible later cleanup, not part of adding the gate. -->
+    <Match>
+        <Class name="com.mealmind.service.evaluation.FileEvaluationRunSource"/>
+        <Method name="feasible"/>
+        <Bug pattern="NP_BOOLEAN_RETURN_NULL"/>
+    </Match>
+
+    <!-- FileEvaluationRunSource.listRuns calls entry.getFileName().toString(). Path.getFileName() is null only for a
+         path with no elements (such as a root), but every entry of a directory stream is a child of the results
+         folder and always has a name. A null guard here would be a branch no test can reach. -->
+    <Match>
+        <Class name="com.mealmind.service.evaluation.FileEvaluationRunSource"/>
+        <Method name="listRuns"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+</FindBugsFilter>
