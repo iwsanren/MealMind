@@ -27,10 +27,10 @@ export default mergeConfig(
           'src/types/feedback.ts',
         ],
         reporter: ['text', 'html'],
-        // Lines: the project target (to be confirmed with the teacher, Q1). Branches: measured, with headroom.
+        // The project target is 90% for lines and branches. Thresholds only go up, never down (docs/quality-gates.md).
         thresholds: {
-          lines: 80,
-          branches: 85,
+          lines: 90,
+          branches: 90,
         },
       },
     },
