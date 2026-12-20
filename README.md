@@ -1,5 +1,7 @@
 # MealMind
 
+[![CI](https://github.com/iwsanren/MealMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iwsanren/MealMind/actions/workflows/ci.yml)
+
 A personal meal-decision assistant: tell it your situation, it narrows a meal library down to a few picks and explains why.
 
 ![MealMind home screen](docs/screenshots/home.png)
@@ -21,6 +23,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 - ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results
 - ✅ Multi-turn session state, Like/Dislike feedback, request traces with manual labeling
 - ✅ Flyway-managed schema — data persists across backend restarts
+- ✅ Quality gates on every pull request in CI: coverage thresholds, static analysis and lint for the backend, ai-service and frontend; CI never calls the real OpenAI API — see [`docs/quality-gates.md`](docs/quality-gates.md)
 
 ## Tech Stack
 
@@ -31,6 +34,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
 | AI service | Python 3.12, FastAPI, OpenAI API (`gpt-4o-mini` by default), LangGraph, SQLite (checkpoints) |
 | Infrastructure | Docker Compose |
+| Quality | JaCoCo, Checkstyle, SpotBugs (backend); pytest-cov, ruff (ai-service); ESLint, Vitest (frontend); GitHub Actions |
 
 ## Quick Start
 
@@ -181,18 +185,24 @@ GET /api/v1/evaluations/{runId}/cases/{caseId}     # Every answer of every arm f
 
 ## Running Tests
 
+Everything below also runs in CI on each pull request. Thresholds, exclusions and IDE setup are in [`docs/quality-gates.md`](docs/quality-gates.md).
+
 ```bash
-# Backend: unit + integration tests (needs a reachable MySQL; the datasource comes from backend/.env or SPRING_DATASOURCE_*)
-cd backend && mvn test
+# Backend: unit + integration tests, then the JaCoCo, Checkstyle and SpotBugs gates. Needs JDK 21+ and a reachable
+# MySQL (the datasource comes from backend/.env or SPRING_DATASOURCE_*). `mvn test` alone runs only the tests.
+cd backend && mvn -B -ntp verify
 
 # AI service: Python 3.11+ (tests that need a running backend are skipped otherwise; no real API calls are made)
 cd ai-service
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest
+ruff check --config pyproject.toml . ../evaluation     # lint, including evaluation/
+pytest --cov                                           # tests + coverage gate (90%)
 
-# Frontend: type-check + production build (no dedicated test suite yet)
-cd frontend && npm run build
+# Frontend: lint, tests with the coverage gate (90% lines and branches), type-check + production build
+cd frontend
+npm ci
+npm run lint && npm run test:coverage && npm run build
 ```
 
 ## Common Commands
@@ -318,9 +328,11 @@ MealMind/
 │   ├── src/main/resources/
 │   │   ├── db/migration/     # Flyway migrations (V1__baseline.sql, ...)
 │   │   └── mapper/            # MyBatis XML
+│   ├── config/               # Checkstyle rules and SpotBugs exclusions used by mvn verify
 │   └── src/test/             # Unit + integration tests
 ├── frontend/
 │   └── src/
+│       ├── test/              # Test helpers (fetch route table, fixtures); the tests sit next to the code
 │       ├── pages/             # Home, Chat, PersonalMeals, PublicMeals, Trace, Evaluations
 │       ├── components/        # Shared UI: Button, Chip, MealCard, FeedbackButtons, DimensionChipGroup, ...
 │       ├── api/                # Typed API client functions
@@ -332,13 +344,14 @@ MealMind/
 │   ├── scripts/       # Demos: tools, agent, LangGraph steps, pause-and-resume
 │   └── tests/         # pytest, with a scripted fake model (no network, no cost)
 ├── evaluation/        # Synthetic golden set, harness (run_eval.py), and results/
-├── docs/              # Screenshots and evaluation notes
+├── docs/              # Screenshots, evaluation notes, the pre-upgrade baseline and the quality gates
+├── .github/workflows/ # CI: backend, ai-service and frontend jobs
 └── docker-compose.yml
 ```
 
 ## Status, Limitations and Next Steps
 
-**Built:** the meal libraries with facts and hard constraints, rule services, the agent with enforced verification behind a feature flag, a fallback path, traces, the evaluation harness and its page.
+**Built:** the meal libraries with facts and hard constraints, rule services, the agent with enforced verification behind a feature flag, a fallback path, traces, the evaluation harness and its page, and quality gates enforced by CI (coverage thresholds, static analysis, lint).
 
 **Known limitations**
 
