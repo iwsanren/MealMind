@@ -1,15 +1,14 @@
 package com.mealmind.controller.trace;
 
-import com.mealmind.constants.MealMindConstants;
 import com.mealmind.dto.trace.TraceLabelRequest;
 import com.mealmind.entity.RequestTraceRow;
+import com.mealmind.security.CurrentUserId;
 import com.mealmind.service.trace.AgentTraceService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,14 +28,14 @@ public class AgentTraceController {
 
     @GetMapping("/traces/{traceId}")
     public RequestTraceRow findByTraceId(
-            @RequestHeader(value = MealMindConstants.USER_ID, defaultValue = "1") Long userId,
+            @CurrentUserId Long userId,
             @PathVariable String traceId) {
         return agentTraceService.findByTraceId(userId, traceId);
     }
 
     @GetMapping("/sessions/{sessionId}/traces")
     public List<RequestTraceRow> findBySessionId(
-            @RequestHeader(value = MealMindConstants.USER_ID, defaultValue = "1") Long userId,
+            @CurrentUserId Long userId,
             @PathVariable String sessionId,
             @RequestParam(value = "limit", required = false) Integer limit) {
         return agentTraceService.findBySessionId(userId, sessionId, limit);
@@ -44,7 +43,7 @@ public class AgentTraceController {
 
     @GetMapping("/traces")
     public List<RequestTraceRow> findByTimeRange(
-            @RequestHeader(value = MealMindConstants.USER_ID, defaultValue = "1") Long userId,
+            @CurrentUserId Long userId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endAt,
             @RequestParam(value = "onlyUnlabeled", required = false) Boolean onlyUnlabeled,
@@ -54,7 +53,7 @@ public class AgentTraceController {
 
     @PutMapping("/traces/{traceId}/label")
     public void updateLabel(
-            @RequestHeader(value = MealMindConstants.USER_ID, defaultValue = "1") Long userId,
+            @CurrentUserId Long userId,
             @PathVariable String traceId,
             @RequestBody TraceLabelRequest request) {
         agentTraceService.updateLabel(userId, traceId, request);

@@ -1,16 +1,35 @@
 import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { submitFeedback } from '../api/feedback'
+import { useAuth } from '../auth/authContext'
+import { loginPath } from '../auth/nextPath'
 import { ApiError } from '../lib/apiClient'
 import { getOrCreateSessionId } from '../lib/session'
 import type { FeedbackRequest } from '../types/feedback'
 import { Button } from './Button'
+import { buttonClassName } from './buttonClassName'
 
 interface FeedbackButtonsProps {
   mealId: number
   sessionId?: string
 }
 
-export function FeedbackButtons({ mealId, sessionId }: FeedbackButtonsProps) {
+/** Feedback belongs to a user. The public library is open to everyone, so there visitors get a way in instead. */
+export function FeedbackButtons(props: FeedbackButtonsProps) {
+  const { user } = useAuth()
+  return user ? <SignedInFeedbackButtons {...props} /> : <LoginToRate />
+}
+
+function LoginToRate() {
+  const { pathname, search } = useLocation()
+  return (
+    <Link to={loginPath(pathname + search)} className={buttonClassName('ghost')}>
+      Log in to rate
+    </Link>
+  )
+}
+
+function SignedInFeedbackButtons({ mealId, sessionId }: FeedbackButtonsProps) {
   const [feedbackGiven, setFeedbackGiven] = useState<FeedbackRequest['action'] | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)

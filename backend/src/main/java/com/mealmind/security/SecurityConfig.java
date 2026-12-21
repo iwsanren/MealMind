@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,8 +19,8 @@ import org.springframework.security.web.firewall.HttpStatusRequestRejectedHandle
 import org.springframework.security.web.firewall.RequestRejectedHandler;
 
 /**
- * Who may call what. For now only /api/v1/auth/me needs a login: the other endpoints still read the X-User-Id header
- * until they are switched to the token.
+ * Who may call what. Everything needs a login unless it is listed here as public, so a new endpoint that nobody thought
+ * about is closed, not open.
  */
 @Configuration
 @EnableWebSecurity
@@ -38,8 +39,14 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/v1/auth/me").authenticated()
-                        .anyRequest().permitAll())
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/meals/public", "/api/v1/slot-options",
+                                "/api/v1/evaluations", "/api/v1/evaluations/**").permitAll()
+                        // Called by ai-service, which has no user token; protected separately in the next step.
+                        .requestMatchers("/internal/**").permitAll()
+                        // The static start page, and the page Spring Boot forwards errors to.
+                        .requestMatchers("/", "/index.html", "/error").permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> { })
                         .authenticationEntryPoint(unauthorized))

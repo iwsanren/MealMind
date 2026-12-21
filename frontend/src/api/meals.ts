@@ -2,7 +2,7 @@ import { apiFetch } from '../lib/apiClient'
 import type { MealRequest, MealResponse, SlotOptionsMap } from '../types/meal'
 
 export function getPublicMeals(): Promise<MealResponse[]> {
-  return apiFetch<MealResponse[]>('/api/v1/meals/public')
+  return apiFetch<MealResponse[]>('/api/v1/meals/public', { anonymous: true })
 }
 
 export function getPersonalMeals(): Promise<MealResponse[]> {
@@ -30,5 +30,5 @@ export function deletePersonalMeal(mealId: number): Promise<void> {
 }
 
 export function getSlotOptions(): Promise<SlotOptionsMap> {
-  return apiFetch<SlotOptionsMap>('/api/v1/slot-options')
+  return apiFetch<SlotOptionsMap>('/api/v1/slot-options', { anonymous: true })
 }

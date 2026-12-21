@@ -1,17 +1,22 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { SignedIn, SignedOut } from '../../test/auth'
+import { TEST_USER } from '../../test/fixtures'
 import { AppShell } from './AppShell'
 
-function renderAt(path: string) {
+function renderAt(path: string, Auth = SignedIn) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="/" element={<p>home page</p>} />
-          <Route path="/chat" element={<p>chat page</p>} />
-        </Route>
-      </Routes>
+      <Auth>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<p>home page</p>} />
+            <Route path="/chat" element={<p>chat page</p>} />
+            <Route path="/login" element={<p>login page</p>} />
+          </Route>
+        </Routes>
+      </Auth>
     </MemoryRouter>,
   )
 }
@@ -32,11 +37,28 @@ describe('AppShell', () => {
     ])
   })
 
-  it('renders the current page and the user id field', () => {
+  it('renders the current page and who is signed in', () => {
     renderAt('/chat')
 
     expect(screen.getByText('chat page')).toBeInTheDocument()
-    expect(screen.getByLabelText('User ID')).toBeInTheDocument()
+    expect(screen.getByText(TEST_USER.email)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  })
+
+  it('offers a visitor the login with the way back, but not on the login page itself', () => {
+    const { unmount } = renderAt('/', SignedOut)
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?next=%2F')
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+    unmount()
+
+    renderAt('/login', SignedOut)
+    expect(screen.queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument()
+  })
+
+  it('has no field to type in a user id', () => {
+    renderAt('/chat')
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
   it('marks only the current page as active', () => {

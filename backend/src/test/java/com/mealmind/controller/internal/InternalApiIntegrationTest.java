@@ -2,10 +2,13 @@ package com.mealmind.controller.internal;
 
 import com.mealmind.dto.feedback.FeedbackRequest;
 import com.mealmind.service.feedback.FeedbackService;
+import com.mealmind.support.TestUsers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -28,17 +31,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(TestUsers.class)
 @Transactional
 class InternalApiIntegrationTest {
 
-    // A user id no real or seed data uses, so feedback and traces written here are isolated.
-    private static final long USER = 987_654_322L;
+    // A fresh account, so feedback and traces written here are isolated.
+    private long user;
+
+    @Autowired
+    TestUsers users;
 
     @Autowired
     MockMvc mockMvc;
 
     @Autowired
     FeedbackService feedbackService;
+
+    @BeforeEach
+    void createUser() {
+        user = users.create();
+    }
 
     private ResultActions search(String json) throws Exception {
         return mockMvc.perform(post("/internal/v1/meals/search").contentType(MediaType.APPLICATION_JSON).content(json));
@@ -84,11 +96,11 @@ class InternalApiIntegrationTest {
 
     @Test
     void recentFeedbackIsNewestFirstAndSkipsDeletedMeals() throws Exception {
-        feedbackService.save(USER, new FeedbackRequest("sess_it", 2L, "dislike", 2, null));
-        feedbackService.save(USER, new FeedbackRequest("sess_it", 999_999_999L, "LIKE", 5, null)); // meal does not exist
-        feedbackService.save(USER, new FeedbackRequest("sess_it", 1L, "LIKE", 5, null));
+        feedbackService.save(user, new FeedbackRequest("sess_it", 2L, "dislike", 2, null));
+        feedbackService.save(user, new FeedbackRequest("sess_it", 999_999_999L, "LIKE", 5, null)); // meal does not exist
+        feedbackService.save(user, new FeedbackRequest("sess_it", 1L, "LIKE", 5, null));
 
-        mockMvc.perform(get("/internal/v1/users/" + USER + "/recent-feedback"))
+        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(2))
                 .andExpect(jsonPath("$.items[0].mealName").value("Grilled Chicken Caesar Salad"))
@@ -96,13 +108,13 @@ class InternalApiIntegrationTest {
                 .andExpect(jsonPath("$.items[1].mealName").value("Classic Cheeseburger with Fries"))
                 .andExpect(jsonPath("$.items[1].action").value("DISLIKE"));
 
-        mockMvc.perform(get("/internal/v1/users/" + USER + "/recent-feedback?limit=0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback?limit=0")).andExpect(status().isBadRequest());
     }
 
     @Test
     void traceCanBeWrittenReadBackAndNotDuplicated() throws Exception {
         String traceId = "trace_internal_it_" + UUID.randomUUID().toString().replace("-", "");
-        String body = "{\"traceId\":\"" + traceId + "\",\"sessionId\":\"sess_it\",\"userId\":" + USER
+        String body = "{\"traceId\":\"" + traceId + "\",\"sessionId\":\"sess_it\",\"userId\":" + user
                 + ",\"status\":\"SUCCESS\",\"durationMs\":42,\"events\":[{\"round\":1,\"tool\":\"search_meals\"},{\"round\":2}]}";
 
         mockMvc.perform(post("/internal/v1/traces").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -110,7 +122,7 @@ class InternalApiIntegrationTest {
                 .andExpect(jsonPath("$.eventCount").value(2));
 
         // read back through the existing debug API the Trace page uses
-        mockMvc.perform(get("/api/v1/debug/traces/" + traceId).header("X-User-Id", USER))
+        mockMvc.perform(get("/api/v1/debug/traces/" + traceId).header("Authorization", users.bearer(user)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.eventCount").value(2))
                 .andExpect(jsonPath("$.status").value("SUCCESS"))

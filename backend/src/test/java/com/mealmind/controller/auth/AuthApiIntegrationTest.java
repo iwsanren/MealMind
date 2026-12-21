@@ -151,15 +151,6 @@ class AuthApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    /** B1 only adds the login; the older endpoints must work exactly as before. */
-    @Test
-    void theOlderEndpointsStillWorkWithoutALogin() throws Exception {
-        mockMvc.perform(get("/api/v1/meals/public")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/meals/personal").header("X-User-Id", "987654345"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        mockMvc.perform(post("/api/v1/sessions")).andExpect(status().isOk());
-    }
-
     @Test
     void passwordsHashesAndTokensNeverReachTheLog(CapturedOutput output) throws Exception {
         String wrong = "a-wrong-fake-password";

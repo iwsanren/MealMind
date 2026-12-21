@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { SignedIn } from '../../test/auth'
 import { meal, SLOT_OPTIONS } from '../../test/fixtures'
 import { failWith, mockApi } from '../../test/mockApi'
 import { enabledButton } from '../../test/queries'
@@ -15,7 +16,7 @@ const meals = [
 
 function showLibrary() {
   mockApi({ 'GET /api/v1/slot-options': options, 'GET /api/v1/meals/public': meals })
-  render(<PublicMealsPage />)
+  render(<PublicMealsPage />, { wrapper: SignedIn })
 }
 
 const shown = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent)
@@ -23,7 +24,7 @@ const shown = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.
 describe('PublicMealsPage', () => {
   it('shows loading and then the meals', async () => {
     mockApi({ 'GET /api/v1/slot-options': options, 'GET /api/v1/meals/public': meals }, { delayMs: 20 })
-    render(<PublicMealsPage />)
+    render(<PublicMealsPage />, { wrapper: SignedIn })
 
     expect(screen.getByText('Loading...')).toBeInTheDocument()
     expect(await screen.findByText('Spicy lunch')).toBeInTheDocument()
@@ -33,7 +34,7 @@ describe('PublicMealsPage', () => {
 
   it('shows the API error message when loading fails', async () => {
     mockApi({ 'GET /api/v1/slot-options': failWith(500), 'GET /api/v1/meals/public': meals })
-    render(<PublicMealsPage />)
+    render(<PublicMealsPage />, { wrapper: SignedIn })
 
     expect(await screen.findByText(/failed with status 500/)).toBeInTheDocument()
     expect(screen.queryByText('Spicy lunch')).not.toBeInTheDocument()
@@ -46,7 +47,7 @@ describe('PublicMealsPage', () => {
       },
       'GET /api/v1/meals/public': meals,
     })
-    render(<PublicMealsPage />)
+    render(<PublicMealsPage />, { wrapper: SignedIn })
 
     expect(await screen.findByText('Failed to load meals.')).toBeInTheDocument()
   })

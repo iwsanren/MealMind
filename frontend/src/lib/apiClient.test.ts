@@ -1,49 +1,72 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { failWith, mockApi } from '../test/mockApi'
-import { ApiError, apiFetch, getUserId, setUserId, USER_ID_CHANGE_EVENT } from './apiClient'
+import { ApiError, apiFetch, endSession, getToken, SIGNED_OUT_EVENT, startSession } from './apiClient'
 
-describe('user id', () => {
-  it('defaults the user id to 1 when nothing is stored', () => {
-    expect(getUserId()).toBe('1')
+const signedOut = vi.fn()
+
+beforeEach(() => {
+  signedOut.mockClear()
+  window.addEventListener(SIGNED_OUT_EVENT, signedOut)
+})
+afterEach(() => window.removeEventListener(SIGNED_OUT_EVENT, signedOut))
+
+describe('session', () => {
+  it('has no token before a login', () => {
+    expect(getToken()).toBeNull()
   })
 
-  it('stores the trimmed user id and returns it', () => {
-    expect(setUserId('  7 ')).toBe('7')
-    expect(getUserId()).toBe('7')
+  it('keeps the token for this tab only, never in localStorage', () => {
+    startSession('fake-token')
+
+    expect(getToken()).toBe('fake-token')
+    expect(sessionStorage.getItem('mealmind.token')).toBe('fake-token')
+    expect(localStorage).toHaveLength(0)
   })
 
-  it('falls back to 1 for a blank user id', () => {
-    setUserId('9')
-    expect(setUserId('   ')).toBe('1')
-    expect(getUserId()).toBe('1')
-  })
+  it('removes the token and announces it when the session ends', () => {
+    startSession('fake-token')
 
-  it('announces a user id change with the change event', () => {
-    const listener = vi.fn()
-    window.addEventListener(USER_ID_CHANGE_EVENT, listener)
-    setUserId('3')
-    window.removeEventListener(USER_ID_CHANGE_EVENT, listener)
-    expect(listener).toHaveBeenCalledTimes(1)
+    endSession()
+
+    expect(getToken()).toBeNull()
+    expect(sessionStorage).toHaveLength(0)
+    expect(signedOut).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('apiFetch', () => {
-  it('sends the user id and the JSON content type', async () => {
+  it('sends the token and the JSON content type, and nothing that names a user', async () => {
     const api = mockApi({ 'GET /api/thing': { ok: true } })
-    setUserId('5')
+    startSession('fake-token')
 
     await apiFetch('/api/thing')
 
-    expect(api.calls[0].headers).toMatchObject({ 'Content-Type': 'application/json', 'X-User-Id': '5' })
+    expect(api.calls[0].headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer fake-token',
+    })
+  })
+
+  it('sends no token without a login, after a logout, or for an anonymous request', async () => {
+    const api = mockApi({ 'GET /api/thing': {} })
+
+    await apiFetch('/api/thing')
+    startSession('fake-token')
+    await apiFetch('/api/thing', { anonymous: true })
+    endSession()
+    await apiFetch('/api/thing')
+
+    expect(api.calls).toHaveLength(3)
+    for (const call of api.calls) expect(call.headers).toEqual({ 'Content-Type': 'application/json' })
   })
 
   it('lets the caller override a header and passes the method and body on', async () => {
     const api = mockApi({ 'POST /api/thing': {} })
 
-    await apiFetch('/api/thing', { method: 'POST', body: '{"a":1}', headers: { 'X-User-Id': '42' } })
+    await apiFetch('/api/thing', { method: 'POST', body: '{"a":1}', headers: { 'Content-Type': 'text/plain' } })
 
     expect(api.calls[0]).toMatchObject({ method: 'POST', body: { a: 1 } })
-    expect(api.calls[0].headers['X-User-Id']).toBe('42')
+    expect(api.calls[0].headers['Content-Type']).toBe('text/plain')
   })
 
   it('parses a JSON body', async () => {
@@ -63,5 +86,57 @@ describe('apiFetch', () => {
 
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 404, message: 'Request to /api/thing failed with status 404' })
+  })
+
+  it("keeps the backend's own explanation next to the technical message", async () => {
+    mockApi({ 'GET /api/thing': failWith(409, 'This email is already registered') })
+
+    await expect(apiFetch('/api/thing')).rejects.toMatchObject({
+      message: 'Request to /api/thing failed with status 409',
+      detail: 'This email is already registered',
+    })
+  })
+
+  it.each(['', 'null', '{"message": 5}', '<html>'])('has no explanation when the error body is %j', async (body) => {
+    vi.stubGlobal('fetch', async () => new Response(body, { status: 502 }))
+    await expect(apiFetch('/api/thing')).rejects.toMatchObject({ status: 502, detail: null })
+  })
+})
+
+describe('a 401 answer', () => {
+  it('ends the session when the current token was refused', async () => {
+    mockApi({ 'GET /api/thing': failWith(401) })
+    startSession('expired-token')
+
+    await expect(apiFetch('/api/thing')).rejects.toMatchObject({ status: 401 })
+
+    expect(getToken()).toBeNull()
+    expect(signedOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the session alone for other errors and for anonymous requests', async () => {
+    mockApi({ 'GET /api/broken': failWith(500), 'POST /api/login': failWith(401) })
+    startSession('fake-token')
+
+    await expect(apiFetch('/api/broken')).rejects.toThrow()
+    await expect(apiFetch('/api/login', { method: 'POST', anonymous: true })).rejects.toThrow()
+
+    expect(getToken()).toBe('fake-token')
+    expect(signedOut).not.toHaveBeenCalled()
+  })
+
+  it('does not end a newer session when it answers a request of the old one', async () => {
+    mockApi({
+      'GET /api/slow': () => {
+        startSession('new-token') // somebody logged in while the old request was on its way
+        return failWith(401)
+      },
+    })
+    startSession('old-token')
+
+    await expect(apiFetch('/api/slow')).rejects.toThrow()
+
+    expect(getToken()).toBe('new-token')
+    expect(signedOut).not.toHaveBeenCalled()
   })
 })

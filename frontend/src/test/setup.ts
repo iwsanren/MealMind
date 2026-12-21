@@ -6,4 +6,5 @@ afterEach(() => {
   // globals are off, so Testing Library cannot register its own cleanup
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
 })

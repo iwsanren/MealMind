@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -94,7 +95,7 @@ class EvaluationControllerTest {
     void anUrlNobodyServesIs404NotA500() throws Exception {
         mockMvc.perform(get("/api/v1/evaluations/20261005-171415/../backend"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/v1/nothing-here"))
+        mockMvc.perform(get("/api/v1/nothing-here").with(jwt()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Not found"));
     }

@@ -26,11 +26,12 @@ type Answer = string | number | boolean | null | undefined | object | ((call: Re
 const FAIL = Symbol('fail')
 interface Failure {
   [FAIL]: number
+  message?: string
 }
 
-/** Makes the route answer with an HTTP error status. */
-export function failWith(status: number): Failure {
-  return { [FAIL]: status }
+/** Makes the route answer with an HTTP error status, and with the backend's {"message": ...} body when given one. */
+export function failWith(status: number, message?: string): Failure {
+  return { [FAIL]: status, message }
 }
 
 function isFailure(answer: unknown): answer is Failure {
@@ -63,7 +64,10 @@ export function mockApi(routes: Record<string, Answer>, options: { delayMs?: num
     const route = routes[key]
     // A route function may be async, e.g. to hold the answer back until the test lets it go (see `gate`).
     const answer = typeof route === 'function' ? await (route as (c: RecordedCall) => unknown)(call) : route
-    if (isFailure(answer)) return new Response('', { status: answer[FAIL] })
+    if (isFailure(answer)) {
+      const body = answer.message === undefined ? '' : JSON.stringify({ message: answer.message })
+      return new Response(body, { status: answer[FAIL] })
+    }
     return new Response(answer === undefined ? '' : JSON.stringify(answer), { status: 200 })
   })
 

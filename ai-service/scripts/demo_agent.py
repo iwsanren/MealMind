@@ -4,7 +4,7 @@
     python -m scripts.demo_agent --record --session sess_demo "..."     # also store the run in the backend trace table
 
 Needs the Java backend running. Prints the per-round timeline and the final answer. With --record the run can be read
-back with GET /api/v1/debug/traces/<traceId> (header X-User-Id) and in the Trace page of the web UI.
+back with GET /api/v1/debug/traces/<traceId> (with the login token of that user) and in the Trace page of the web UI.
 """
 
 import argparse
