@@ -281,6 +281,31 @@ def test_arm_c_reads_the_protein_need_from_the_message_and_not_from_the_true_con
     assert run_c(silent, final_reply(rec(bar["id"]))).status == "SUCCESS"
 
 
+def test_arm_b_gets_the_same_feedback_wording_as_the_agent():
+    vague = {**GOOD_H1, "claims": [claim("PRICE", number=12.5), {**claim("ALLERGEN_FREE"), "text": "Allergen-free."}]}
+    llm = FakeLLM(final_reply(vague), final_reply(GOOD_H1))
+    outcome, _ = run_arm("B", llm)
+    assert 'MISSING_VALUE: claim 2 of 2 ("Allergen-free.")' in llm.calls[1]["messages"][-1]["content"]
+    assert outcome.status == "SUCCESS"
+
+
+def test_arm_b_feeds_a_blocked_reason_back():
+    risky = {**GOOD_H1, "reason": "This dish cures headaches."}
+    llm = FakeLLM(final_reply(risky), final_reply(GOOD_H1))
+    outcome, _ = run_arm("B", llm)
+    assert "[FAIL] RISK_BLOCKED: " in llm.calls[1]["messages"][-1]["content"] and outcome.status == "SUCCESS"
+
+
+def test_scoring_accepts_no_listed_allergens_only_when_the_catalog_agrees():
+    def score(meal_id):
+        return h.score_run(CASE["b1"], result("b1", rec(meal_id, [claim("NO_LISTED_ALLERGENS")])), BY_ID, KNOWN)
+
+    empty = next(m["id"] for m in CATALOG if m["allergens"] == [])
+    assert not score(empty)["claim_fail"]
+    for wrong in (next(m["id"] for m in CATALOG if m["allergens"]), next(m["id"] for m in CATALOG if m["allergens"] is None)):
+        assert score(wrong)["claim_fail"]
+
+
 def test_arm_b_withholds_an_answer_that_never_passes():
     outcome, _ = run_arm("B", FakeLLM(*[final_reply(OVER_BUDGET_H1) for _ in range(3)]))
     assert (outcome.status, outcome.llm_calls) == ("UNVERIFIED", 3)

@@ -1,7 +1,14 @@
 import pytest
 
 from app.schemas import Claim, ClaimField, ClaimSource, Constraints, Meal, Recommendation
-from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, check_hard_constraints, check_reason_numbers, verify
+from app.verify import (
+    HIGH_PROTEIN_G_PER_SERVING,
+    Severity,
+    check_hard_constraints,
+    check_reason_numbers,
+    format_issues,
+    verify,
+)
 
 KNOWN = {'DGA 2025-2030, "Prioritize Protein Foods at Every Meal"'}
 
@@ -182,3 +189,48 @@ def test_a_figure_in_the_reason_cannot_be_supported_when_the_fact_is_unknown():
 def test_verify_applies_the_reason_check_to_the_recommended_meal():
     r = Recommendation(meal_id=1, meal_name="x", reason="Only $9!", claims=[claim(ClaimField.TAG, "dinner")])
     assert [i.code for i in run(r).issues] == ["REASON_NUMBER_UNSUPPORTED"]
+
+
+# ---- "no allergen is listed" and the feedback wording ----
+
+def test_no_listed_allergens_passes_only_for_a_known_empty_list():
+    draft = rec(claim(ClaimField.NO_LISTED_ALLERGENS))
+    assert codes(run(draft, [meal(allergens=[])])) == []
+    unknown = run(draft, [meal(allergens=None)])
+    assert codes(unknown) == [("ALLERGENS_UNKNOWN", Severity.FAIL)] and not unknown.ok   # null must block, not just warn
+    listed = run(draft, [meal(allergens=["milk", "egg"])])
+    assert codes(listed) == [("ALLERGENS_LISTED", Severity.FAIL)] and "egg, milk" in listed.issues[0].message
+
+
+def test_an_allergen_free_claim_without_an_allergen_still_fails_and_the_hint_fits_the_data():
+    draft = rec(claim(ClaimField.ALLERGEN_FREE))
+    for allergens, suggests_the_new_field in (([], True), (["milk"], False), (None, False)):
+        report = run(draft, [meal(allergens=allergens)])
+        assert codes(report) == [("MISSING_VALUE", Severity.FAIL)]                       # code never fills the value in
+        assert ("NO_LISTED_ALLERGENS" in report.issues[0].message) is suggests_the_new_field
+
+
+def test_a_budget_claim_without_a_number_is_told_to_go_only_when_no_budget_is_in_force():
+    draft = rec(claim(ClaimField.WITHIN_BUDGET))
+    without = run(draft)
+    assert codes(without) == [("MISSING_VALUE", Severity.FAIL)]
+    assert "if the user stated no budget, remove this claim" in without.issues[0].message
+    with_budget = run(draft, constraints=Constraints(max_price=15))
+    assert codes(with_budget) == [("MISSING_VALUE", Severity.FAIL)]
+    assert "remove" not in with_budget.issues[0].message
+
+
+def test_the_feedback_names_the_claim_by_position_and_quotes_it():
+    draft = rec(claim(ClaimField.PRICE, "12.5", text="It costs 12.50."), claim(ClaimField.PRICE, "99", text="Only 99!"))
+    line = format_issues(run(draft).to_dict()["issues"], draft)
+    assert line.startswith('[FAIL] PRICE_MISMATCH: claim 2 of 2 ("Only 99!"): claimed price 99')
+    assert "It costs 12.50." not in line
+
+
+def test_the_feedback_handles_issues_about_the_whole_answer_and_long_claims():
+    draft = rec(claim(ClaimField.PRICE, "99", text="x" * 500))
+    line = format_issues(run(draft, constraints=Constraints(max_price=5)).to_dict()["issues"], draft)
+    whole, about_claim = line.split("; ")
+    assert whole.startswith("[FAIL] OVER_BUDGET: 'Chicken Bowl' costs")
+    assert "x" * 160 + '..."' in about_claim and "x" * 161 not in about_claim
+    assert format_issues([], draft) == ""

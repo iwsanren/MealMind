@@ -15,12 +15,12 @@ import pytest
 from app.agent import AgentRun, Status, format_timeline, response_format, run_agent
 from app.agent_graph import run_agent_graph
 from app.backend import ToolError
-from app.config import DEFAULT_NUTRITION_FILE
+from app.config import DEFAULT_NUTRITION_FILE, Settings
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt
 from app.spend import SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext
-from tests.conftest import run
+from tests.conftest import meal as make_meal, run
 
 NUTRITION = NutritionReference.from_file(DEFAULT_NUTRITION_FILE)
 
@@ -363,3 +363,45 @@ def test_an_answer_that_fails_verification_on_the_last_round_is_unverified_not_m
 def test_an_invalid_answer_on_the_last_round_is_a_parse_failure(backend):
     result = go(FakeLLM(final_reply("nope")), backend, max_rounds=1)
     assert (result.status, result.rounds, result.raw_final) == (Status.PARSE_FAILED, 1, "nope")
+
+
+# ---- claims about allergens and budgets that the data or the user never gave ----
+
+def _claim(field, text):
+    return {"text": text, "source": "FROM_CANDIDATE", "field": field, "number": None, "allergen": None, "tag": None,
+            "guideline_ref": None}
+
+
+def test_a_model_that_means_no_listed_allergens_is_told_which_claim_to_change_and_can_fix_it(backend):
+    backend.meals = [make_meal(1, "Lentil Curry", price=12.5, allergens=())]
+    wrong = recommendation(extra_claims=[_claim("ALLERGEN_FREE", "The meal is allergen-free.")], reason="A good fit.")
+    fixed = recommendation(extra_claims=[_claim("NO_LISTED_ALLERGENS", "None of the 9 allergens we track is listed.")],
+                           reason="A good fit.")
+    llm = FakeLLM(tool_reply(("search_meals", {"max_price": 20})), final_reply(wrong), final_reply(fixed))
+    result = go(llm, backend, user="Something for under 20 euros")
+
+    feedback = llm.calls[2]["messages"][-1]["content"]
+    assert 'claim 2 of 2 ("The meal is allergen-free.")' in feedback and "NO_LISTED_ALLERGENS" in feedback
+    assert result.status is Status.SUCCESS and result.rounds == 3
+
+
+def test_a_model_that_claims_an_unstated_budget_is_told_to_remove_the_claim(backend):
+    wrong = recommendation(extra_claims=[_claim("WITHIN_BUDGET", "It fits the budget.")], reason="A good fit.")
+    llm = FakeLLM(tool_reply(("search_meals", {})), final_reply(wrong), final_reply(recommendation(reason="A good fit.")))
+    result = go(llm, backend, user="A good dinner")
+
+    feedback = llm.calls[2]["messages"][-1]["content"]
+    assert 'claim 2 of 2 ("It fits the budget.")' in feedback and "remove this claim" in feedback
+    assert result.status is Status.SUCCESS
+
+
+def test_the_model_can_choose_the_new_claim_field_and_the_schema_explains_it():
+    field = response_format()["json_schema"]["schema"]["$defs"]["ClaimField"]
+    assert "NO_LISTED_ALLERGENS" in field["enum"] and "NO_LISTED_ALLERGENS" in field["description"]
+
+
+def test_the_default_prompt_explains_the_new_claim_and_the_old_version_is_kept():
+    current = Settings(_env_file=None).agent_prompt_version
+    assert current == "v6"
+    assert "NO_LISTED_ALLERGENS" in load_agent_prompt(current) and "only if the user stated a budget" in load_agent_prompt(current)
+    assert "NO_LISTED_ALLERGENS" not in load_agent_prompt("v5")       # a version used in a real run is never edited

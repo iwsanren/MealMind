@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Agent runs. The model is an explicit, documented default (recorded in every trace), overridable via AGENT_MODEL.
     agent_model: str = "gpt-4o-mini"
     agent_temperature: float = 0.0
-    agent_prompt_version: str = "v5"
+    agent_prompt_version: str = "v6"
     # Which loop runs the agent: the hand-written one (app/agent.py) or the LangGraph one (app/agent_graph.py). Same behaviour,
     # same tests; the default stays the hand-written loop.
     agent_engine: Literal["handwritten", "langgraph"] = "handwritten"

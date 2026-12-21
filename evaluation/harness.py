@@ -31,7 +31,7 @@ from app.protein import min_protein_from
 from app.schemas import ClaimField, ClaimSource, Constraints, Meal, Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext, _compact as compact_meal
-from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, verify
+from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, format_issues, verify
 
 HERE = Path(__file__).resolve().parent
 ARMS = ("A", "B", "C")
@@ -184,12 +184,13 @@ def baseline_user_message(case: dict[str, Any], catalog: list[dict[str, Any]], m
 async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, str]:
     """Verification with the case's TRUE budget, allergens and protein need, plus the same risk check the agent uses."""
     report = verify(rec, pool, true_constraints(case), known_sources)
-    ok, lines = report.ok, [f"[{i.severity.value}] {i.code}: {i.message}" for i in report.issues]
+    payload = report.to_dict()
+    ok, issues = payload["ok"], payload["issues"]
     risk = await backend.risk_check(rec.reason)
     if risk["blocked"]:
         ok = False
-        lines.append("[FAIL] RISK_BLOCKED: " + "; ".join(risk["reasons"]))
-    return ok, "; ".join(lines)
+        issues.append({"code": "RISK_BLOCKED", "severity": "FAIL", "claim_index": None, "message": "; ".join(risk["reasons"])})
+    return ok, format_issues(issues, rec)   # the same wording the agent gets
 
 
 async def run_baseline_arm(arm: str, client: Any, case: dict[str, Any], catalog: list[dict[str, Any]], menu_json: str, *,

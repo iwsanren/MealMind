@@ -41,7 +41,6 @@ from app.agent import (
     Status,
     Usage,
     _forced_final_reason,
-    _issue_lines,
     _loads_or_raw,
     final_event,
     response_format,
@@ -50,6 +49,7 @@ from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, ToolOutcome
+from app.verify import format_issues
 
 MAX_NOTE_CHARS = 300
 MAX_BUDGET = 1000.0
@@ -189,13 +189,14 @@ def build_agent_graph(client: Any, tools: AgentTools, definitions: list[dict[str
                 Status.ERROR, round_no, error=f"verification could not run: {report.get('error')}")}
         if report["ok"]:
             return {**update, "events": events, "result": _result(Status.SUCCESS, round_no, recommendation=recommendation)}
+        problems = format_issues(report["issues"], recommendation)
         if state["verify_retries"] >= max_verify_retries or round_no == max_rounds:
             return {**update, "events": events, "result": _result(
                 Status.UNVERIFIED, round_no, recommendation=recommendation,
-                error=f"answer still failed verification: {_issue_lines(report)}")}
+                error=f"answer still failed verification: {problems}")}
         return {**update, "events": events, "verify_retries": state["verify_retries"] + 1, "messages": [
             {"role": "assistant", "content": content},
-            {"role": "user", "content": f"Verification failed: {_issue_lines(report)}. Fix these problems, choose "
+            {"role": "user", "content": f"Verification failed: {problems}. Fix these problems, choose "
                                         "another meal, or answer with meal_id null, and reply with ONLY the JSON object."}]}
 
     async def run_tools(state: AgentState) -> dict[str, Any]:

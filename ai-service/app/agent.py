@@ -25,6 +25,7 @@ from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, ToolOutcome
+from app.verify import format_issues
 
 
 class Status(str, Enum):
@@ -104,10 +105,6 @@ def _loads_or_raw(text: str | None) -> Any:
         return json.loads(text) if text else {}
     except json.JSONDecodeError:
         return text
-
-
-def _issue_lines(report: dict[str, Any]) -> str:
-    return "; ".join(f"[{i['severity']}] {i['code']}: {i['message']}" for i in report.get("issues", []))
 
 
 def final_event(status: Status, rounds: int, usage: Usage, tools: AgentTools, recommendation: Recommendation | None,
@@ -261,12 +258,13 @@ async def run_agent(
             return finish(Status.ERROR, round_no)
         if report["ok"]:
             return finish(Status.SUCCESS, round_no, recommendation)
+        problems = format_issues(report["issues"], recommendation)
         if verify_retries >= max_verify_retries or round_no == max_rounds:
-            state["error"] = f"answer still failed verification: {_issue_lines(report)}"
+            state["error"] = f"answer still failed verification: {problems}"
             return finish(Status.UNVERIFIED, round_no, recommendation)
         verify_retries += 1
         messages += [{"role": "assistant", "content": content},
-                     {"role": "user", "content": f"Verification failed: {_issue_lines(report)}. Fix these problems, choose "
+                     {"role": "user", "content": f"Verification failed: {problems}. Fix these problems, choose "
                                                  "another meal, or answer with meal_id null, and reply with ONLY the JSON object."}]
 
     state["error"] = f"no final answer within {max_rounds} model calls"

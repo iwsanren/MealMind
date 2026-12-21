@@ -303,7 +303,7 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 | `OPENAI_MODEL` | none | Only used by `POST /ping` |
 | `LLM_API_URL` | OpenAI | Optional full chat-completions URL of an OpenAI-compatible endpoint |
 | `AGENT_ENGINE` | `handwritten` | `handwritten` or `langgraph` (pause-and-ask needs `langgraph`) |
-| `AGENT_PROMPT_VERSION` | `v5` | Versioned system prompt in `ai-service/prompts/agent_system/` |
+| `AGENT_PROMPT_VERSION` | `v6` | Versioned system prompt in `ai-service/prompts/agent_system/` |
 | `AGENT_MAX_ROUNDS` | `8` | Model calls per run |
 | `AGENT_DEADLINE_S` / `AGENT_REQUEST_CAP_USD` | `30` / `0.05` | Wall-clock limit and spend cap of one request |
 | `AGENT_CHECKPOINT_DB` | `ai-service/data/checkpoints.sqlite` | Where paused runs are saved |
