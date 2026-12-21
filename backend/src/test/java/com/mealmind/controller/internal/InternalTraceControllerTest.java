@@ -1,12 +1,14 @@
 package com.mealmind.controller.internal;
 
 import com.mealmind.entity.RequestTraceRow;
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.trace.AgentTraceService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of POST /internal/v1/traces. AgentTraceService is mocked: this does not test SQL. */
 @WebMvcTest(InternalTraceController.class)
+@Import(SecurityConfig.class)
 class InternalTraceControllerTest {
 
     private static final String VALID = """

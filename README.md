@@ -50,12 +50,13 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 git clone <repo-url>
 cd MealMind
 
-# 2. Copy the env file. Add OPENAI_API_KEY to use the agent. (The database values in it are only
-#    used when the backend runs outside Docker; Compose sets its own.)
+# 2. Copy the env file and set MEALMIND_JWT_SECRET (required, the file says how to generate it).
+#    Add OPENAI_API_KEY to use the agent. (The database values in it are only used when the backend
+#    runs outside Docker; Compose sets its own.)
 cp backend/.env.example backend/.env
 
 # 3. Start MySQL, backend, ai-service and frontend together.
-#    --env-file passes ONLY the LLM variables and the switches into the containers.
+#    --env-file passes ONLY the login secret, the LLM variables and the switches into the containers.
 docker compose --env-file backend/.env up --build
 ```
 
@@ -150,9 +151,14 @@ A meal can carry multiple tags per dimension. Filtering and recommendation match
 
 ## API Endpoints
 
-Requests that act on personal data expect an `X-User-Id` header (default `1`).
+Requests that act on personal data expect an `X-User-Id` header (default `1`). Registration and login exist, but only `GET /api/v1/auth/me` requires the token so far; see [`docs/security.md`](docs/security.md).
 
 ```bash
+# Accounts
+POST   /api/v1/auth/register             # {"email", "password"}: create an account (201, 409 if the email is taken)
+POST   /api/v1/auth/login                # {"email", "password"}: get an access token, valid for 60 minutes
+GET    /api/v1/auth/me                   # Who am I (needs Authorization: Bearer <token>)
+
 # Meals
 GET    /api/v1/meals/public              # Browse the shared public library (read-only)
 GET    /api/v1/meals/personal            # List the current user's own meals
@@ -265,7 +271,7 @@ Schema changes are Flyway migrations under `backend/src/main/resources/db/migrat
 
 ## Environment Variables
 
-See `backend/.env.example` for the variables you normally set. Docker Compose passes into the containers only `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_API_URL`, `AGENT_ENGINE` and `MEALMIND_AGENT_ENABLED`; every other ai-service variable keeps its default inside Docker.
+See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SECRET` is required: the backend does not start without it. Docker Compose passes into the containers only `MEALMIND_JWT_SECRET`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_API_URL`, `AGENT_ENGINE` and `MEALMIND_AGENT_ENABLED`; every other ai-service variable keeps its default inside Docker.
 
 **Backend (Spring Boot)**
 
@@ -357,7 +363,7 @@ MealMind/
 
 - The evaluation uses synthetic data and a single run (see [Evaluation](#evaluation)); the agent still has gaps — it does not check a "high protein" requirement stated in free text, and sometimes leaves a typed claim value empty, which withholds an otherwise good answer.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and also blocks harmless messages that contain a word such as "treat".
-- No authentication: `X-User-Id` is a plain header, and the internal API and ai-service have none. ai-service is published on localhost only.
+- Login exists but is not enforced yet: apart from `/api/v1/auth/me` the API still trusts the plain `X-User-Id` header, and the internal API and ai-service have no authentication. ai-service is published on localhost only.
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
 - Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
 

@@ -1,0 +1,5 @@
+# Test-only settings. Spring Boot merges classpath:/config/application.yml over the main application.yml, so every
+# test gets them without setup and CI needs no secret. The value is an obvious fake and is used nowhere else.
+mealmind:
+  auth:
+    jwt-secret: test-only-jwt-secret-not-a-real-secret-0123456789

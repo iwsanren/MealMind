@@ -33,6 +33,20 @@ public class GlobalExceptionHandler {
         return Map.of("message", "Invalid value for parameter '" + e.getName() + "'");
     }
 
+    /** Not logged in, or wrong login data -> 401. */
+    @ExceptionHandler(UnauthorizedException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public Map<String, String> handleUnauthorized(UnauthorizedException e) {
+        return Map.of("message", e.getMessage());
+    }
+
+    /** The request clashes with something that already exists -> 409. */
+    @ExceptionHandler(ConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> handleConflict(ConflictException e) {
+        return Map.of("message", e.getMessage());
+    }
+
     /** Unknown resource -> 404. */
     @ExceptionHandler(NotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)

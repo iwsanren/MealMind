@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mealmind.mapper.AppUserMapper">
+
+    <resultMap id="AppUserRowMap" type="com.mealmind.entity.AppUserRow">
+        <id property="id" column="id"/>
+        <result property="email" column="email"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <insert id="create" parameterType="com.mealmind.entity.AppUserRow"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO app_user (email, password_hash) VALUES (#{email}, #{passwordHash})
+    </insert>
+
+    <select id="findByEmail" resultMap="AppUserRowMap">
+        SELECT id, email, password_hash, created_at, updated_at
+        FROM app_user
+        WHERE email = #{email}
+    </select>
+
+    <select id="findById" resultMap="AppUserRowMap">
+        SELECT id, email, password_hash, created_at, updated_at
+        FROM app_user
+        WHERE id = #{id}
+    </select>
+
+</mapper>
