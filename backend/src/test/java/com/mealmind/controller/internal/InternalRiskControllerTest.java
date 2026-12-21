@@ -50,15 +50,13 @@ class InternalRiskControllerTest {
         check("{\"text\":\"   \"}").andExpect(status().isBadRequest());
     }
 
-    /**
-     * KNOWN FALSE POSITIVE, pinned on purpose (found by reading the code in step 0, confirmed here):
-     * RiskGuardService matches substrings, and "treat" is a medical keyword, so a harmless user
-     * mood like "Want to Treat Myself" (a real slot option) is blocked. If RiskGuard is fixed,
-     * flip this assertion.
-     */
+    /** This was a false positive: "treat" is a medical word, but "Want to Treat Myself" is a real mood option. */
     @Test
-    void knownFalsePositive_treatMyselfIsBlocked() throws Exception {
+    void treatMyselfPassesButTreatingAnIllnessDoesNot() throws Exception {
         check("{\"text\":\"I want to treat myself tonight\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blocked").value(false));
+        check("{\"text\":\"I want to treat myself tonight for my migraine\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blocked").value(true));
     }

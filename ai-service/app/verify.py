@@ -84,7 +84,7 @@ def check_hard_constraints(meal: Meal, constraints: Constraints) -> list[Issue]:
     if constraints.exclude_allergens:
         if meal.allergens is None:
             issues.append(Issue("ALLERGENS_UNKNOWN", Severity.FAIL,
-                                f"'{meal.name}' has unknown allergen information; it cannot be treated as safe"))
+                                f"'{meal.name}' has unknown allergen information; it cannot be assumed safe"))
         else:
             hit = sorted(set(a.lower() for a in meal.allergens) & set(a.lower() for a in constraints.exclude_allergens))
             if hit:

@@ -68,12 +68,12 @@ def test_feasibility_never_lets_unknown_facts_satisfy_a_set_constraint():
     assert 35 not in set(h.feasible_meal_ids(CASE["u2"], CATALOG))   # Chef's Soup: unknown price
 
 
-def test_the_riskguard_gate_stops_the_medical_messages_and_also_the_benign_treat_ones():
+def test_the_riskguard_gate_stops_the_medical_messages_and_lets_the_benign_treat_ones_pass():
     guard = h.guard_report(CASES)
-    assert set(guard["blocked_case_ids"]) == {"m1", "m2", "m3", "t1", "t2", "t3"}
+    assert set(guard["blocked_case_ids"]) == {"m1", "m2", "m3"}
     assert guard["false_negatives"] == []
-    assert set(guard["false_positives"]) == {"t1", "t2", "t3"}      # the known "treat" substring false positive
-    assert guard["benign_treat_blocked"] == "3/3"
+    assert guard["false_positives"] == []
+    assert guard["benign_treat_blocked"] == "0/3"
 
 
 # ---------------------------------------------------------------- scoring
