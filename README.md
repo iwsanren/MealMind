@@ -50,13 +50,14 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 git clone <repo-url>
 cd MealMind
 
-# 2. Copy the env file and set MEALMIND_JWT_SECRET (required, the file says how to generate it).
+# 2. Copy the env file and set MEALMIND_JWT_SECRET, MEALMIND_INTERNAL_TOKEN and MEALMIND_AI_SERVICE_TOKEN
+#    (required, three different values; the file says how to generate them).
 #    Add OPENAI_API_KEY to use the agent. (The database values in it are only used when the backend
 #    runs outside Docker; Compose sets its own.)
 cp backend/.env.example backend/.env
 
 # 3. Start MySQL, backend, ai-service and frontend together.
-#    --env-file passes ONLY the login secret, the LLM variables and the switches into the containers.
+#    --env-file passes ONLY the secrets, the LLM variables and the switches into the containers that need them.
 docker compose --env-file backend/.env up --build
 ```
 
@@ -64,11 +65,14 @@ Flyway applies the database schema on backend startup; there is no manual migrat
 
 By default the chat uses the rule-based recommender. To let the AI agent answer, set `OPENAI_API_KEY` and `MEALMIND_AGENT_ENABLED=true` in `backend/.env` and start Compose again. **This spends real API credit** (about $0.003 per recommendation with the default model). Any agent failure still falls back to the rules, so a missing key or a stopped ai-service never breaks the chat.
 
-Try the endpoint directly (add `?mode=rules` to force the rule-based path for one request):
+Try the endpoint directly with an account you registered in the web app (add `?mode=rules` to force the rule-based path for one request):
 
 ```bash
-SID=$(curl -s -X POST "http://localhost:8080/api/v1/sessions?sourceMode=PUBLIC" | python -c "import sys,json;print(json.load(sys.stdin)['sessionId'])")
-curl -s -X POST "http://localhost:8080/api/v1/sessions/$SID/recommend" -H "Content-Type: application/json" \
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","password":"your-password"}' | python -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+SID=$(curl -s -X POST "http://localhost:8080/api/v1/sessions?sourceMode=PUBLIC" -H "Authorization: Bearer $TOKEN" | python -c "import sys,json;print(json.load(sys.stdin)['sessionId'])")
+curl -s -X POST "http://localhost:8080/api/v1/sessions/$SID/recommend" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"message":"high protein dinner under €15, allergic to shellfish"}'
 ```
 
@@ -80,7 +84,7 @@ curl -s -X POST "http://localhost:8080/api/v1/sessions/$SID/recommend" -H "Conte
 | Evaluations page | http://localhost:5173/admin/evaluations |
 | Backend API | http://localhost:8080/api/v1/ |
 | MySQL | localhost:3307 (mapped from the container's 3306) |
-| AI service | http://127.0.0.1:8000 (this machine only; no authentication, spends real API credit) |
+| AI service | http://127.0.0.1:8000 (this machine only; needs the service token, spends real API credit) |
 
 The frontend container runs the Vite dev server with the source directory mounted in, so code changes hot-reload without rebuilding the image.
 
@@ -185,9 +189,9 @@ GET /api/v1/evaluations/{runId}/cases              # Cases of a run (?category=&
 GET /api/v1/evaluations/{runId}/cases/{caseId}     # Every answer of every arm for one case
 ```
 
-**Internal API (for ai-service only):** `POST /internal/v1/meals/search`, `GET /internal/v1/users/{userId}/recent-feedback`, `POST /internal/v1/risk/check`, `POST /internal/v1/traces`. It has **no authentication**: do not expose the backend port to a network you do not trust.
+**Internal API (for ai-service only):** `POST /internal/v1/meals/search`, `GET /internal/v1/users/{userId}/recent-feedback`, `POST /internal/v1/risk/check`, `POST /internal/v1/traces`. Needs the service token `MEALMIND_INTERNAL_TOKEN`; a login token does not work here.
 
-**ai-service** (`http://127.0.0.1:8000`): `GET /health`, `POST /ping` (one tiny model call, spends credit), `POST /v1/recommend`, `POST /v1/recommend/{thread_id}/resume`.
+**ai-service** (`http://127.0.0.1:8000`): `GET /health`, `POST /ping` (one tiny model call, spends credit), `POST /v1/recommend`, `POST /v1/recommend/{thread_id}/resume`. Everything except `/health` needs the service token `MEALMIND_AI_SERVICE_TOKEN` and counts for a global rate limit.
 
 ## Running Tests
 
@@ -198,7 +202,8 @@ Everything below also runs in CI on each pull request. Thresholds, exclusions an
 # MySQL (the datasource comes from backend/.env or SPRING_DATASOURCE_*). `mvn test` alone runs only the tests.
 cd backend && mvn -B -ntp verify
 
-# AI service: Python 3.11+ (tests that need a running backend are skipped otherwise; no real API calls are made)
+# AI service: Python 3.11+ (tests against a running backend need MEALMIND_INTERNAL_TOKEN in the shell and are
+# skipped otherwise; no real API calls are made)
 cd ai-service
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
@@ -271,13 +276,17 @@ Schema changes are Flyway migrations under `backend/src/main/resources/db/migrat
 
 ## Environment Variables
 
-See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SECRET` is required: the backend does not start without it. Docker Compose passes into the containers only `MEALMIND_JWT_SECRET`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_API_URL`, `AGENT_ENGINE` and `MEALMIND_AGENT_ENABLED`; every other ai-service variable keeps its default inside Docker.
+See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SECRET`, `MEALMIND_INTERNAL_TOKEN` and `MEALMIND_AI_SERVICE_TOKEN` are required (see [`docs/security.md`](docs/security.md)). Docker Compose passes into the containers only these three, the rate limits, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_API_URL`, `AGENT_ENGINE` and `MEALMIND_AGENT_ENABLED`; every other ai-service variable keeps its default inside Docker.
 
 **Backend (Spring Boot)**
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | `localhost:3306`, `mealmind` | MySQL connection |
+| `MEALMIND_JWT_SECRET` | none, required | Signs the login tokens |
+| `MEALMIND_INTERNAL_TOKEN` | none, required | What ai-service must send to `/internal/**` |
+| `MEALMIND_AI_SERVICE_TOKEN` | none, required with the agent | What the backend sends to ai-service |
+| `MEALMIND_RECOMMEND_RATE_PER_MINUTE` / `MEALMIND_RECOMMEND_RATE_BURST` | `10` / `5` | Recommendations per user: per minute, and at once |
 | `MEALMIND_AGENT_ENABLED` | `false` | Let the chat call the AI agent; any failure falls back to rules |
 | `MEALMIND_AGENT_BASE_URL` | `http://localhost:8000` | Where ai-service is |
 | `MEALMIND_AGENT_CONNECT_TIMEOUT_MS` / `_READ_TIMEOUT_MS` | `2000` / `35000` | Timeouts of the call to ai-service |
@@ -287,6 +296,8 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `MEALMIND_AI_SERVICE_TOKEN`, `MEALMIND_INTERNAL_TOKEN` | none, required | The same two values as in the backend |
+| `AGENT_RATE_PER_MINUTE` / `AGENT_RATE_BURST` | `20` / `10` | Paid calls of the whole service: per minute, and at once |
 | `OPENAI_API_KEY` | empty | Empty means the agent endpoints answer 503 and the backend falls back to rules |
 | `AGENT_MODEL` | `gpt-4o-mini` | Model the agent uses (recorded in every trace) |
 | `OPENAI_MODEL` | none | Only used by `POST /ping` |
@@ -364,7 +375,7 @@ MealMind/
 
 - The evaluation uses synthetic data and a single run (see [Evaluation](#evaluation)); the agent still has gaps — it does not check a "high protein" requirement stated in free text, and sometimes leaves a typed claim value empty, which withholds an otherwise good answer.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and also blocks harmless messages that contain a word such as "treat".
-- The internal API and ai-service have no authentication yet. ai-service is published on localhost only. Login attempts are not limited (see [`docs/security.md`](docs/security.md)).
+- Rate limits are kept in memory (one instance of each service), there is no daily spending cap, and login attempts are not limited (see [`docs/security.md`](docs/security.md)).
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
 - Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
 
@@ -372,6 +383,6 @@ MealMind/
 
 - Add the missing protein-requirement check to the verifier and fix the empty-claim-value case, then repeat the evaluation (a second full run would also show run-to-run variation).
 - Connect pause-and-ask to the Java chat flow and the chat page.
-- Add authentication for the internal API and ai-service.
+- Move the rate limits to a shared store and add a daily spending cap.
 - Score labeled real traces through the same Evaluations page and API shape.
 - Better slot extraction and a less blunt safety gate.

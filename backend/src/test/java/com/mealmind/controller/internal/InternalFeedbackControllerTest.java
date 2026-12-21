@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static com.mealmind.support.ServiceCalls.aiService;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,7 +37,7 @@ class InternalFeedbackControllerTest {
         when(recentFeedbackService.findRecent(7L, 5)).thenReturn(List.of(
                 new RecentFeedback(2L, "Classic Cheeseburger with Fries", "DISLIKE", LocalDateTime.of(2026, 10, 5, 12, 0))));
 
-        mockMvc.perform(get("/internal/v1/users/7/recent-feedback?limit=5"))
+        mockMvc.perform(get("/internal/v1/users/7/recent-feedback?limit=5").with(aiService()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(7))
                 .andExpect(jsonPath("$.count").value(1))
@@ -50,7 +51,7 @@ class InternalFeedbackControllerTest {
     void noFeedbackIsAnExplicitEmptyList() throws Exception {
         when(recentFeedbackService.findRecent(7L, null)).thenReturn(List.of());
 
-        mockMvc.perform(get("/internal/v1/users/7/recent-feedback"))
+        mockMvc.perform(get("/internal/v1/users/7/recent-feedback").with(aiService()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0))
                 .andExpect(jsonPath("$.items").isEmpty());
@@ -61,7 +62,7 @@ class InternalFeedbackControllerTest {
     void invalidLimitIsA400() throws Exception {
         when(recentFeedbackService.findRecent(7L, 0)).thenThrow(new MealException("limit must be between 1 and 50"));
 
-        mockMvc.perform(get("/internal/v1/users/7/recent-feedback?limit=0"))
+        mockMvc.perform(get("/internal/v1/users/7/recent-feedback?limit=0").with(aiService()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("limit must be between 1 and 50"));
     }

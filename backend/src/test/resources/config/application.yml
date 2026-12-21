@@ -1,5 +1,12 @@
 # Test-only settings. Spring Boot merges classpath:/config/application.yml over the main application.yml, so every
-# test gets them without setup and CI needs no secret. The value is an obvious fake and is used nowhere else.
+# test gets them without setup and CI needs no secret. The values are obvious fakes and are used nowhere else.
 mealmind:
   auth:
     jwt-secret: test-only-jwt-secret-not-a-real-secret-0123456789
+    # The same two values as in support/ServiceCalls.
+    internal-token: test-only-internal-token-not-a-real-secret-0123456789
+    ai-service-token: test-only-ai-service-token-not-a-real-secret-0123456789
+  # Fixed here, so that other values in a local backend/.env do not change the tests.
+  recommend:
+    rate-per-minute: 10
+    rate-burst: 5

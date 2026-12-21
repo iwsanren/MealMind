@@ -2,14 +2,16 @@ import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import openai
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from openai import AsyncOpenAI
 
 from app import llm
 from app.agent_graph import RunFinished, RunNotFound
+from app.auth import check_service_tokens, require_service_token
 from app.backend import BackendClient
 from app.config import Settings, get_settings
 from app.nutrition import NutritionReference
+from app.rate_limit import limit_rate
 from app.recommend import RecommendRequest, RecommendResponse, ResumeRequest, resume_recommendation, run_recommendation
 
 logger = logging.getLogger("ai-service")
@@ -17,6 +19,7 @@ logger = logging.getLogger("ai-service")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_service_tokens(get_settings())
     yield
     # One shared client per process (connection pool), closed on shutdown instead of leaked per request.
     client = getattr(app.state, "llm_client", None)
@@ -31,6 +34,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="MealMind AI Service", lifespan=lifespan)
+# Everything that spends money goes on this router, which first checks the caller and then the rate limit. In this order
+# a stranger cannot use up the limit of the backend.
+paid = APIRouter(dependencies=[Depends(require_service_token), Depends(limit_rate)])
 
 
 def get_client(request: Request, settings: Settings = Depends(get_settings)) -> AsyncOpenAI:
@@ -47,7 +53,7 @@ def get_client(request: Request, settings: Settings = Depends(get_settings)) -> 
 def get_backend(request: Request, settings: Settings = Depends(get_settings)) -> BackendClient:
     backend = getattr(request.app.state, "backend_client", None)
     if backend is None:
-        backend = BackendClient(settings.internal_api_base_url, settings.backend_timeout_s)
+        backend = BackendClient.from_settings(settings)
         request.app.state.backend_client = backend
     return backend
 
@@ -78,7 +84,7 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/ping")
+@paid.post("/ping")
 async def ping(
     client: AsyncOpenAI = Depends(get_client),
     settings: Settings = Depends(get_settings),
@@ -97,7 +103,7 @@ async def ping(
     return {"status": "ok", "model": settings.openai_model, "reply": reply}
 
 
-@app.post("/v1/recommend", response_model=RecommendResponse)
+@paid.post("/v1/recommend", response_model=RecommendResponse)
 async def recommend(
     body: RecommendRequest,
     request: Request,
@@ -118,7 +124,7 @@ async def recommend(
                                     checkpointer=checkpointer)
 
 
-@app.post("/v1/recommend/{thread_id}/resume", response_model=RecommendResponse)
+@paid.post("/v1/recommend/{thread_id}/resume", response_model=RecommendResponse)
 async def resume(
     thread_id: str,
     body: ResumeRequest,
@@ -142,3 +148,6 @@ async def resume(
         raise HTTPException(status_code=409, detail="this run has already finished") from None
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+app.include_router(paid)

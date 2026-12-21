@@ -25,9 +25,6 @@ import java.nio.charset.StandardCharsets;
 @Configuration
 public class JwtConfig {
 
-    /** HS256 needs a key at least as long as its 256-bit hash (RFC 7518, 3.2). */
-    private static final int MIN_SECRET_BYTES = 32;
-
     @Bean
     JwtEncoder jwtEncoder(@Value("${mealmind.auth.jwt-secret:}") String secret) {
         return new NimbusJwtEncoder(new ImmutableSecret<>(key(secret)));
@@ -43,14 +40,10 @@ public class JwtConfig {
         return decoder;
     }
 
-    /** Fails the startup when the secret is missing or weak. The message never contains the value. */
+    /** Fails the startup when the secret is missing or weak. */
     private static SecretKey key(String secret) {
-        byte[] bytes = secret.trim().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException("MEALMIND_JWT_SECRET is missing or too short: set it to a random value of"
-                    + " at least " + MIN_SECRET_BYTES + " bytes (see docs/security.md)");
-        }
-        return new SecretKeySpec(bytes, "HmacSHA256");
+        return new SecretKeySpec(Secrets.require(secret, "MEALMIND_JWT_SECRET").getBytes(StandardCharsets.UTF_8),
+                "HmacSHA256");
     }
 
     private static boolean isUserId(String subject) {

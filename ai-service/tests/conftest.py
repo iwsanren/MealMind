@@ -7,12 +7,19 @@ import pytest
 
 from app.config import Settings, get_settings
 from app.fake_backend import FakeBackend
+from app.main import app
 
 _CONFIG_ENV_VARS = [
     "OPENAI_API_KEY", "OPENAI_MODEL", "LLM_API_URL", "AGENT_MODEL", "AGENT_TEMPERATURE", "LLM_TIMEOUT_S",
     "LLM_MAX_RETRIES", "AGENT_PROMPT_VERSION", "AGENT_MAX_ROUNDS", "AGENT_MAX_FORMAT_RETRIES", "AGENT_MAX_VERIFY_RETRIES", "INTERNAL_API_BASE_URL", "BACKEND_TIMEOUT_S", "NUTRITION_REFERENCE_FILE",
     "AGENT_DEADLINE_S", "AGENT_REQUEST_CAP_USD", "AGENT_ENGINE", "AGENT_CHECKPOINT_DB",
+    "AGENT_RATE_PER_MINUTE", "AGENT_RATE_BURST",
 ]
+
+# Obvious fakes, long enough to pass the startup check. AUTH is what the Java backend would send.
+AI_SERVICE_TOKEN = "fake-ai-service-token-for-tests-0123456789"
+INTERNAL_TOKEN = "fake-internal-token-for-tests-0123456789"
+AUTH = {"Authorization": f"Bearer {AI_SERVICE_TOKEN}"}
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +27,14 @@ def isolated_env(monkeypatch):
     """Settings reads real environment variables; a developer shell must not change test outcomes."""
     for name in _CONFIG_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("MEALMIND_AI_SERVICE_TOKEN", AI_SERVICE_TOKEN)
+    monkeypatch.setenv("MEALMIND_INTERNAL_TOKEN", INTERNAL_TOKEN)
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limit():
+    """The limiter lives in app.state, which all tests share; the calls of one test must not count for the next."""
+    app.state.rate_limit = None
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@
     python -m scripts.demo_agent "High protein dinner under $15, I'm allergic to shellfish"
     python -m scripts.demo_agent --record --session sess_demo "..."     # also store the run in the backend trace table
 
-Needs the Java backend running. Prints the per-round timeline and the final answer. With --record the run can be read
+Needs the Java backend running, and the same MEALMIND_INTERNAL_TOKEN as the backend. Prints the per-round timeline and the final answer. With --record the run can be read
 back with GET /api/v1/debug/traces/<traceId> (with the login token of that user) and in the Trace page of the web UI.
 """
 
@@ -34,7 +34,7 @@ async def main() -> None:
 
     settings = get_settings()
     message = " ".join(args.message) or DEFAULT_MESSAGE
-    backend = BackendClient(settings.internal_api_base_url, settings.backend_timeout_s)
+    backend = BackendClient.from_settings(settings)
     client = make_client(settings)
     try:
         tools = AgentTools(backend, NutritionReference.from_file(settings.nutrition_reference_file),

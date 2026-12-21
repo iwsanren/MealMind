@@ -4,6 +4,7 @@ import com.mealmind.dto.recommend.RecommendRequest;
 import com.mealmind.dto.recommend.RecommendResponse;
 import com.mealmind.exception.MealException;
 import com.mealmind.security.CurrentUserId;
+import com.mealmind.service.recommend.RecommendRateLimiter;
 import com.mealmind.service.recommend.RecommendationService;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RecommendController {
 
     private final RecommendationService recommendationService;
+    private final RecommendRateLimiter rateLimiter;
 
-    public RecommendController(RecommendationService recommendationService) {
+    public RecommendController(RecommendationService recommendationService, RecommendRateLimiter rateLimiter) {
         this.recommendationService = recommendationService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -38,6 +41,7 @@ public class RecommendController {
         if (request == null) {
             throw new MealException("Request body is required");
         }
+        rateLimiter.check(userId);
         return recommendationService.recommend(sessionId, userId, request.message(), mode.equals("rules"));
     }
 }

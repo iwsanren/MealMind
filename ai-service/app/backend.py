@@ -4,22 +4,33 @@ from typing import Any
 
 import httpx
 
+from app.auth import internal_token
+from app.config import Settings
+
 
 class ToolError(Exception):
     """A backend or tool failure that should be reported back to the model as a tool result."""
 
 
 class BackendClient:
-    def __init__(self, base_url: str, timeout_s: float = 10.0, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(self, base_url: str, timeout_s: float = 10.0, transport: httpx.AsyncBaseTransport | None = None,
+                 *, token: str):
+        self._internal_headers = {"Authorization": f"Bearer {token}"}
         self._client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout_s, transport=transport)
         self._slot_options: dict[str, list[str]] | None = None
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "BackendClient":
+        return cls(settings.internal_api_base_url, settings.backend_timeout_s, token=internal_token(settings))
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        # Only where it is needed. The public API would take the token for a user's login token and answer 401.
+        headers = self._internal_headers if path.startswith("/internal/") else None
         try:
-            response = await self._client.request(method, path, **kwargs)
+            response = await self._client.request(method, path, headers=headers, **kwargs)
         except httpx.HTTPError as e:
             # Class name only: never echo URLs or payloads from a failed request.
             raise ToolError(f"backend unreachable ({type(e).__name__})") from e

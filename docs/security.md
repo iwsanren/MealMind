@@ -1,6 +1,6 @@
 # Security
 
-How login works in MealMind, what a token contains, how the secrets are handled, and what is **not** protected yet. This document grows with the upgrade: it describes what the code does today, not what is planned, except where it says so.
+How login works in MealMind, how the services trust each other, how the secrets are handled, and what is **not** protected. It describes what the code does today, not what is planned, except where it says so.
 
 ## 1. What is protected today
 
@@ -8,8 +8,9 @@ How login works in MealMind, what a token contains, how the secrets are handled,
 |---|---|
 | `/api/v1/**` | Done. Needs a valid token, except for the public endpoints listed in section 3 |
 | Web pages | Chat, personal meals and traces ask for a login. This guides the user; it is **not** protection, because anyone can call the API without our pages |
-| `/internal/**` (called by ai-service) | **Not protected yet** |
-| ai-service | **Not protected yet.** Published on `127.0.0.1` only |
+| `/internal/**` (called by ai-service) | Done. Needs the internal service token (section 4) |
+| ai-service | Done. Needs its own service token, except `/health` (section 4) |
+| Recommendations | Done. Limited per user and for everybody together (section 5) |
 
 ## 2. The login flow
 
@@ -69,7 +70,7 @@ To move data of an old number to a real account, change the owner in the databas
 
 The user id comes from **one place only**: the verified token, through `@CurrentUserId`. There is no header, path or body field that can name another user, and no default user.
 
-**Public** (`SecurityConfig`): `POST /auth/register`, `POST /auth/login`, `GET /meals/public`, `GET /slot-options`, `GET /evaluations` and below (all under `/api/v1`). **Everything else needs a login**, also a new endpoint that nobody listed. `ApiAccessIntegrationTest` walks over all endpoints the application really has and fails when one is open without being on its list.
+**Public** (`SecurityConfig`): `POST /auth/register`, `POST /auth/login`, `GET /meals/public`, `GET /slot-options`, `GET /evaluations` and below (all under `/api/v1`). **Everything else under `/api/v1` needs a login**, also a new endpoint that nobody listed. `ApiAccessIntegrationTest` walks over all endpoints the application really has and fails when one is open without being on its list.
 
 **Somebody else's data looks like missing data.** The ownership check is part of the SQL (`WHERE id = ? AND user_id = ?`), so the code cannot tell the two cases apart either:
 
@@ -84,7 +85,65 @@ The user id comes from **one place only**: the verified token, through `@Current
 
 Feedback is always stored under the user of the token. It does not check that the session and the meal in it belong to that user: the row can only influence that user's own recommendations, and meals they may not see are filtered out when feedback is read.
 
-## 4. The login in the browser
+## 4. Between the backend and ai-service
+
+The two services call each other over HTTP. Each direction has its own secret, a **service token** in `Authorization: Bearer ...`:
+
+```
+Browser ──login token──▶ Backend ──MEALMIND_AI_SERVICE_TOKEN──▶ ai-service ──API key──▶ OpenAI
+                         /internal/** ◀──MEALMIND_INTERNAL_TOKEN── (tools: search, feedback, risk check; trace)
+```
+
+| Step | Sent | Who checks what |
+|---|---|---|
+| Browser → backend | The user's login token | Backend: signature and expiry, the rate limit of this user, and that the session belongs to them |
+| Backend → ai-service | `MEALMIND_AI_SERVICE_TOKEN`, and the user id as data | ai-service: the token first, then its global rate limit, then the body |
+| ai-service → backend `/internal/**` | `MEALMIND_INTERNAL_TOKEN` | Backend: the token only. The user id in the request is believed |
+| Answer on the way back | - | Backend: loads the meal again and checks owner, budget and allergens itself |
+
+**What the trust means.** ai-service has no idea of users: it believes the user id the backend sends. In the same way the internal API believes ai-service. Whoever holds `MEALMIND_INTERNAL_TOKEN` can therefore read the personal meals and the feedback of **every** user and write traces. It deserves the same care as the database password. The user's login token never leaves the backend, and the model never sees a token or chooses a user id: ai-service sets it, not the LLM.
+
+**Rules both sides follow**
+
+- The token is compared in constant time (`MessageDigest.isEqual`, `hmac.compare_digest`), so the answer time does not help guessing.
+- A missing, short (under 32 bytes) or reused value **stops the start**. The error names the variable, never the value. The backend asks for `MEALMIND_AI_SERVICE_TOKEN` only when the agent is enabled; the internal API is always there, so `MEALMIND_INTERNAL_TOKEN` is always required.
+- Two different tokens, so one that leaks opens only one direction. A login token does not open `/internal/**`, and a service token is not a login.
+- A refused call is logged without the token. Only `/health` of ai-service is open (the container health check needs it), and the generated API description under `/docs`, which shows nothing that is not in the source code.
+- `/ping` is protected too: it calls the model, so it costs money.
+- ai-service sends its token only to `/internal/**`. For the public slot options the backend would take it for a login token and answer 401.
+
+| File | Job |
+|---|---|
+| `backend/.../security/SecurityConfig` | A filter chain of its own for `/internal/**`, before the one for users |
+| `backend/.../security/InternalTokenFilter`, `ServiceTokens` | Recognises ai-service; checks the tokens at startup |
+| `backend/.../service/recommend/AgentClient` | Adds the token to the call to ai-service |
+| `ai-service/app/auth.py` | The startup check and the FastAPI dependency |
+| `ai-service/app/main.py` | The router `paid`: everything on it needs the token and counts for the limit |
+| `ai-service/app/backend.py` | Adds the token to calls to `/internal/**` |
+
+**The network is a second barrier, not the only one.** Docker Compose publishes the backend and ai-service on `127.0.0.1` only. Started without Docker, the backend listens on every network interface of the machine (the default of Spring Boot), so there the token is the only barrier. In a real deployment `/internal/**` should not be reachable from outside at all, for example blocked in the reverse proxy.
+
+## 5. Rate limits
+
+| | Per user | For everybody together |
+|---|---|---|
+| Where | Backend, `RecommendRateLimiter` | ai-service, `app/rate_limit.py` |
+| What counts | `POST /api/v1/sessions/{id}/recommend`, also with `mode=rules` | `/v1/recommend`, `/resume` and `/ping`, only with a valid token |
+| Default | 10 per minute, 5 at once | 20 per minute, 10 at once |
+| Over the limit | The user gets **429** with `Retry-After`; the chat shows how long to wait | ai-service answers 429; the backend answers with its rules and `fallbackReason: AGENT_RATE_LIMITED` |
+| Change it with | `MEALMIND_RECOMMEND_RATE_PER_MINUTE`, `MEALMIND_RECOMMEND_RATE_BURST` | `AGENT_RATE_PER_MINUTE`, `AGENT_RATE_BURST` |
+
+Two limits, because they answer two questions: is this one person asking too often, and is the service as a whole spending too fast? The first is that person's problem, so they are told. The second is not, so they still get an answer.
+
+Both are **token buckets**: a full bucket allows a few requests at once, then it refills at a steady rate. A plain counter per minute would allow twice the limit around the change of the minute.
+
+**Limits of this solution**
+
+- **The counters are in memory.** They start full after a restart, and every process counts for itself: with N instances the real limit is N times as high. This project runs one instance of each service. With more, the counters belong into a shared store such as Redis.
+- **It limits the speed, not the bill.** At the full rate of 20 per minute and about $0.0025 per recommendation, a whole hour costs about $3. A daily spending cap does not exist; set a budget at OpenAI too.
+- **Accounts are free**, so somebody with many accounts gets around the limit per user, but not around the global one.
+
+## 6. The login in the browser
 
 | File (`frontend/src/`) | Job |
 |---|---|
@@ -110,7 +169,7 @@ Feedback is always stored under the user of the token. It does not check that th
 
 `sessionStorage` keeps the design simple and limits the damage: the token lives for at most 60 minutes and disappears with the tab. The real defence against XSS is not to have any: React escapes everything it renders, and the code does not use `dangerouslySetInnerHTML`. For a public product with sensitive data, the `httpOnly` cookie would be the better choice.
 
-## 5. What is in a token
+## 7. What is in a login token
 
 A JWT signed with HS256. It is **signed, not encrypted**: anyone who holds it can read it, so it contains nothing secret and no email.
 
@@ -122,44 +181,63 @@ A JWT signed with HS256. It is **signed, not encrypted**: anyone who holds it ca
 
 The backend accepts only HS256. It does not follow the algorithm named in the token, so an unsigned token (`"alg": "none"`) is rejected. Clocks may differ by 60 seconds, so a token can be accepted up to a minute after it expired.
 
-## 6. Secrets
+## 8. Secrets
 
 | Variable | Used by | Purpose |
 |---|---|---|
-| `MEALMIND_JWT_SECRET` | backend | Signs and checks the login tokens. At least 32 bytes |
+| `MEALMIND_JWT_SECRET` | backend | Signs and checks the login tokens |
+| `MEALMIND_INTERNAL_TOKEN` | both | ai-service sends it, the backend checks it on `/internal/**` |
+| `MEALMIND_AI_SERVICE_TOKEN` | both | The backend sends it, ai-service checks it |
+| `OPENAI_API_KEY` | ai-service | Pays for the model calls. The backend never needs it |
 
-Generate a value with:
+The first three have at least 32 bytes and are three different values. Generate each one with:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-There is deliberately **no default value**. A default in the source code would be public, and whoever knows the secret can create a valid token for any user. Without the variable the backend does not start, and the error names the variable but never shows a value.
+There are deliberately **no default values**. A default in the source code would be public, and whoever knows the JWT secret can create a valid token for any user. Without the variables the services do not start, and the error names the variable but never shows a value.
 
 | Where | How it is set |
 |---|---|
 | Your machine | In `backend/.env` (git-ignored). `backend/.env.example` lists the names |
 | Docker Compose | Taken from `--env-file backend/.env`; Compose stops with an error if it is missing |
-| Backend tests and CI | An obvious fake in `backend/src/test/resources/config/application.yml`; CI needs no secret |
+| Tests and CI | Obvious fakes in `backend/src/test/resources/config/application.yml` and `ai-service/tests/conftest.py`; CI needs no secret |
 
-**Changing the secret** makes every token issued before invalid: everybody has to log in again. That is also the emergency switch if the secret or a token leaks.
+### Changing a secret (rotation)
 
-**What must never be in a log:** passwords, hashes, tokens and secrets. The request and response objects that carry them hide their content in `toString()`, the user mapper is pinned to `INFO` (at `DEBUG` MyBatis prints statement parameters, including the hash), and `AuthApiIntegrationTest` checks the captured log with detailed logging switched on.
+| Secret | What to do | What happens meanwhile |
+|---|---|---|
+| `MEALMIND_JWT_SECRET` | New value, restart the backend | Every login token issued before is invalid: everybody has to log in again. Also the emergency switch if the secret or a login token leaks |
+| `MEALMIND_INTERNAL_TOKEN` or `MEALMIND_AI_SERVICE_TOKEN` | New value for **both** services, restart both, in any order | Until both run with the new value the agent does not work and the chat answers with its rules. Users stay logged in |
 
-## 7. Known limitations
+Each service accepts exactly one value, so a rotation without that short gap is not possible. It would need two valid values for a while (old and new), which is not worth it for one instance and a working fallback.
+
+**What must never be in a log:** passwords, hashes, tokens and secrets. The request and response objects that carry them hide their content in `toString()`, the user mapper is pinned to `INFO` (at `DEBUG` MyBatis prints statement parameters, including the hash), and tests check the captured log with detailed logging switched on (`AuthApiIntegrationTest`, `InternalAccessIntegrationTest`, `AgentClientTest`, `ai-service/tests/test_auth.py`).
+
+## 9. Known limitations
 
 - **A token cannot be withdrawn on its own.** Until it expires (60 minutes) it stays valid, also after a logout. There is no refresh token and no block list; only `/me` checks that the account still exists.
-- **A script injected into the page could read the token** (see the table in section 4).
+- **A script injected into the page could read the token** (see the table in section 6).
 - **Registration tells whether an email is taken** (409). Hiding that needs email confirmation, which this project does not have. Login does not reveal it.
 - **There is no limit on login or registration attempts**, so passwords can be guessed online, slowed down only by BCrypt.
+- **The service tokens do not expire** and identify a service, not a request. Whoever reads the traffic between the services could reuse them, so between two machines it needs HTTPS. Signed short-lived tokens or mutual TLS would be the next step.
+- **The internal token opens the data of all users** (section 4). A narrower design would hand ai-service a short-lived token for one user per run.
+- **The rate limits are in memory, and there is no daily spending cap** (section 5).
 - **Emails are not verified**, and there is no password reset.
 - **HTTPS is assumed.** The development setup uses plain HTTP on one machine; anywhere else a token could be read on the way.
 
-## 8. When something goes wrong
+## 10. When something goes wrong
 
 | What you see | Likely cause |
 |---|---|
 | The backend stops at startup: "MEALMIND_JWT_SECRET is missing or too short" | Add it to `backend/.env`, or start Compose with `--env-file backend/.env` |
+| A service stops at startup: "MEALMIND_INTERNAL_TOKEN" or "MEALMIND_AI_SERVICE_TOKEN is missing or too short" | Same as above, for the service tokens. ai-service needs both, the backend the second one only with the agent enabled |
+| "must be (two) different values" at startup | The same value was used twice. Generate one for each variable |
+| The chat says "the AI agent was unavailable (AGENT_HTTP_401)" | ai-service refused the backend: `MEALMIND_AI_SERVICE_TOKEN` differs between the two. Restart both after changing it |
+| "AGENT_UNVERIFIED" (or another agent reason) every time, and "Refused a call to the internal API" in the backend log | The other direction: `MEALMIND_INTERNAL_TOKEN` differs. Fix it soon: the model is still called, but its searches fail, so each attempt costs money for nothing, and no trace is stored |
+| "AGENT_RATE_LIMITED" | The global limit of ai-service was reached. Wait, or raise `AGENT_RATE_PER_MINUTE` |
+| 429 in the chat | This user asked too often. `Retry-After` says how many seconds to wait |
 | 401 on a token that worked before | It is older than 60 minutes, or the secret changed since it was issued |
 | 401 on `/api/v1/meals/public`, which is public | The request carries an invalid token. A bad token is refused everywhere; without a token the endpoint works |
 | 401 on an endpoint that should be public | It is not on the public list in `SecurityConfig`; everything else is closed |

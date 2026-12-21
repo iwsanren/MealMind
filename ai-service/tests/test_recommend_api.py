@@ -10,6 +10,7 @@ from pydantic import SecretStr
 from app.config import Settings, get_settings
 from app.main import app, get_backend, get_client, get_nutrition
 from app.recommend import RecommendRequest, compose_user_message
+from tests.conftest import AUTH
 from tests.test_agent import NO_MATCH, NUTRITION, SEARCH_OK, FakeLLM, final_reply, recommendation, tool_reply
 
 BODY = {"user_message": "High protein dinner under $20, allergic to shellfish", "session_id": "sess_1", "user_id": 7,
@@ -27,7 +28,7 @@ def use(llm, backend, **settings):
     app.dependency_overrides[get_backend] = lambda: backend
     app.dependency_overrides[get_nutrition] = lambda: NUTRITION
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, openai_api_key=SecretStr("sk-test"), **settings)
-    return TestClient(app)
+    return TestClient(app, headers=AUTH)
 
 
 def test_a_verified_answer_is_returned_with_its_trace_id_and_the_trace_is_stored(backend):
@@ -121,7 +122,7 @@ def test_without_an_api_key_the_endpoint_answers_503(backend):
     app.dependency_overrides[get_backend] = lambda: backend
     app.dependency_overrides[get_nutrition] = lambda: NUTRITION
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None)
-    assert TestClient(app).post("/v1/recommend", json=BODY).status_code == 503
+    assert TestClient(app, headers=AUTH).post("/v1/recommend", json=BODY).status_code == 503
 
 
 def test_the_user_message_is_unchanged_when_there_are_no_slots():

@@ -18,6 +18,12 @@ function greeting(sourceMode: SourceMode): ChatMessageData {
   }
 }
 
+/** A limit is no fault: say how long to wait, in the backend's words, and not "failed with status 429". */
+function errorText(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Failed to send message.'
+  return (err.status === 429 && err.detail) || err.message
+}
+
 export function ChatPage() {
   const [sourceMode, setSourceMode] = useState<SourceMode>('PUBLIC')
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -71,7 +77,7 @@ export function ChatPage() {
         },
       ])
     } catch (err) {
-      setSendError(err instanceof ApiError ? err.message : 'Failed to send message.')
+      setSendError(errorText(err))
     } finally {
       setSending(false)
     }

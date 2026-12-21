@@ -19,13 +19,15 @@ services:
   mealmind-backend:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/mealmind?serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: mealmind
       SPRING_DATASOURCE_PASSWORD: mealmind
       # Signs the login tokens. No default on purpose: compose stops here when it is missing (see docs/security.md).
       MEALMIND_JWT_SECRET: ${MEALMIND_JWT_SECRET:?set MEALMIND_JWT_SECRET in backend/.env, see docs/security.md}
+      # Opens /internal/**. Needed also without ai-service: the backend does not start with an open internal API.
+      MEALMIND_INTERNAL_TOKEN: ${MEALMIND_INTERNAL_TOKEN:?set MEALMIND_INTERNAL_TOKEN in backend/.env, see docs/security.md}
     depends_on:
       mysql:
         condition: service_healthy

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static com.mealmind.support.ServiceCalls.aiService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -50,7 +51,7 @@ class InternalMealControllerTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions search(String json) throws Exception {
-        return mockMvc.perform(post("/internal/v1/meals/search").contentType(MediaType.APPLICATION_JSON).content(json));
+        return mockMvc.perform(post("/internal/v1/meals/search").with(aiService()).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     @Test
