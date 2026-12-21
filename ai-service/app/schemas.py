@@ -101,3 +101,4 @@ class Constraints(BaseModel):
 
     max_price: float | None = None
     exclude_allergens: list[str] = Field(default_factory=list)
+    min_protein_g: float | None = None  # per serving, read from the user's own words (app/protein.py)

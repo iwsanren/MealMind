@@ -41,6 +41,9 @@ class RunContext:
     candidates: dict[int, Meal] = field(default_factory=dict)  # every meal search_meals returned in this run
     max_price: float | None = None                              # tightest budget used in any search
     exclude_allergens: set[str] = field(default_factory=set)    # union of allergens excluded in any search
+    # Protein (g per serving) the user asked for. Unlike the two above it does not come from the model's searches: the
+    # caller reads it from the user's own words (app/protein.py), because search_meals has no such filter.
+    min_protein_g: float | None = None
     # (max_price, allergens) of searches that used NO tag filter and still found nothing. Any later search with the
     # same or tighter hard constraints is guaranteed to find nothing too, whatever tags it adds.
     empty_hard_searches: list[tuple[float | None, frozenset[str]]] = field(default_factory=list)
@@ -53,13 +56,15 @@ class RunContext:
         return False
 
     def constraints(self) -> Constraints:
-        return Constraints(max_price=self.max_price, exclude_allergens=sorted(self.exclude_allergens))
+        return Constraints(max_price=self.max_price, exclude_allergens=sorted(self.exclude_allergens),
+                           min_protein_g=self.min_protein_g)
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON-able snapshot, so a paused run can be saved and rebuilt in another process."""
         return {"user_id": self.user_id, "source_mode": self.source_mode, "exclude_meal_ids": list(self.exclude_meal_ids),
                 "candidates": [m.model_dump(by_alias=True) for m in self.candidates.values()],
                 "max_price": self.max_price, "exclude_allergens": sorted(self.exclude_allergens),
+                "min_protein_g": self.min_protein_g,
                 "empty_hard_searches": [[price, sorted(allergens)] for price, allergens in self.empty_hard_searches]}
 
     def load(self, data: dict[str, Any]) -> None:
@@ -70,6 +75,7 @@ class RunContext:
         self.candidates = {m["id"]: Meal.model_validate(m) for m in data["candidates"]}
         self.max_price = data["max_price"]
         self.exclude_allergens = set(data["exclude_allergens"])
+        self.min_protein_g = data.get("min_protein_g")  # runs paused before this field existed do not have it
         self.empty_hard_searches = [(price, frozenset(allergens)) for price, allergens in data["empty_hard_searches"]]
 
 

@@ -114,11 +114,14 @@ def final_event(status: Status, rounds: int, usage: Usage, tools: AgentTools, re
                 raw: str | None, error: str | None) -> dict[str, Any]:
     """The closing "snapshot" event. The data behind the answer may change in the database later, and the model cannot
     be re-run to reproduce it, so what was seen and decided is recorded here. Shared by every agent engine."""
+    constraints = tools.context.constraints().model_dump()
+    if constraints["min_protein_g"] is None:   # recorded only when asked for, so other traces keep their shape
+        del constraints["min_protein_g"]
     return {
         "type": "final", "round": rounds, "status": status.value,
         "usage": {"llm_calls": usage.llm_calls, "prompt_tokens": usage.prompt_tokens,
                   "completion_tokens": usage.completion_tokens, "cost_usd": round(usage.cost_usd, 6)},
-        "constraints": tools.context.constraints().model_dump(),
+        "constraints": constraints,
         "candidates_seen": [_snapshot(m) for m in tools.context.candidates.values()],
         "recommendation": recommendation.model_dump(mode="json") if recommendation is not None else None,
         "raw_final": (raw or "")[:MAX_RAW_FINAL_CHARS] or None,

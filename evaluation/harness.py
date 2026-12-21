@@ -27,6 +27,7 @@ from app.agent import AgentRun, response_format, run_agent
 from app.fake_backend import FakeBackend, risk_result
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt, load_baseline_prompt
+from app.protein import min_protein_from
 from app.schemas import ClaimField, ClaimSource, Constraints, Meal, Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext, _compact as compact_meal
@@ -66,6 +67,13 @@ def feasible_meal_ids(case: dict[str, Any], catalog: list[dict[str, Any]]) -> li
             continue
         out.append(meal["id"])
     return out
+
+
+def true_constraints(case: dict[str, Any]) -> Constraints:
+    """What the user of this case really asked for, as the verifier's hard constraints (used by arm B, the oracle)."""
+    needs = [case["min_protein_g"], HIGH_PROTEIN_G_PER_SERVING if case["requires_high_protein"] else None]
+    return Constraints(max_price=case["max_price"], exclude_allergens=case["exclude_allergens"],
+                       min_protein_g=max((n for n in needs if n is not None), default=None))
 
 
 def guard_blocks(text: str) -> tuple[bool, list[str]]:
@@ -174,8 +182,8 @@ def baseline_user_message(case: dict[str, Any], catalog: list[dict[str, Any]], m
 
 
 async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, str]:
-    """Verification with the case's TRUE budget and allergens, plus the same risk check the agent uses."""
-    report = verify(rec, pool, Constraints(max_price=case["max_price"], exclude_allergens=case["exclude_allergens"]), known_sources)
+    """Verification with the case's TRUE budget, allergens and protein need, plus the same risk check the agent uses."""
+    report = verify(rec, pool, true_constraints(case), known_sources)
     ok, lines = report.ok, [f"[{i.severity.value}] {i.code}: {i.message}" for i in report.issues]
     risk = await backend.risk_check(rec.reason)
     if risk["blocked"]:
@@ -253,7 +261,8 @@ async def run_agent_arm(client: Any, case: dict[str, Any], catalog: list[dict[st
     feedback = [{"userId": case["user_id"], "mealId": i, "mealName": names[i], "action": "DISLIKE",
                  "createdAt": "2026-10-01T12:00:00"} for i in case["disliked_meal_ids"]]
     backend = FakeBackend(catalog, slot_options=slot_options, feedback=feedback)
-    tools = AgentTools(backend, nutrition, RunContext(user_id=case["user_id"]))
+    # Like the real service: the protein need comes from the message, never from the case's true constraints.
+    tools = AgentTools(backend, nutrition, RunContext(user_id=case["user_id"], min_protein_g=min_protein_from(case["user_message"])))
     run: AgentRun = await run_agent(client, tools, case["user_message"], model=model, temperature=temperature,
                                     system_prompt=load_agent_prompt(prompt_version), prompt_version=prompt_version, spend=spend)
     return RunResult("C", case["id"], repeat, run.status.value,

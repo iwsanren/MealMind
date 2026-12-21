@@ -74,6 +74,19 @@ def test_allergen_constraint_fails_on_a_match_and_on_unknown_but_passes_on_known
     assert check_hard_constraints(meal(allergens=None), Constraints()) == []  # no constraint set, nothing to violate
 
 
+@pytest.mark.parametrize("protein, expected", [(10.0, []), (9.9, ["PROTEIN_TOO_LOW"]), (None, ["PROTEIN_UNKNOWN"])])
+def test_the_protein_minimum_is_inclusive_and_unknown_protein_fails(protein, expected):
+    issues = check_hard_constraints(meal(proteinG=protein), Constraints(min_protein_g=10))
+    assert [i.code for i in issues] == expected and all(i.severity is Severity.FAIL for i in issues)
+    assert check_hard_constraints(meal(proteinG=protein), Constraints()) == []   # nothing was asked for
+
+
+def test_a_dish_below_the_requested_protein_fails_although_all_its_claims_are_true():
+    report = run(rec(claim(ClaimField.PROTEIN_G, "7")), [meal(proteinG=7.0)], Constraints(min_protein_g=10))
+    assert codes(report) == [("PROTEIN_TOO_LOW", Severity.FAIL)] and not report.ok
+    assert "7 g" in report.issues[0].message and "10 g" in report.issues[0].message
+
+
 def test_numeric_claims_must_match_within_rounding():
     assert run(rec(claim(ClaimField.PRICE, "$12.50"))).ok
     assert codes(run(rec(claim(ClaimField.PRICE, "11")))) == [("PRICE_MISMATCH", Severity.FAIL)]

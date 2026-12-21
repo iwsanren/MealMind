@@ -209,6 +209,26 @@ def test_a_meal_that_violates_the_hard_constraints_cannot_pass_even_with_correct
     assert result.status is Status.SUCCESS and result.recommendation.meal_id == 1
 
 
+def test_a_dish_with_too_little_protein_is_sent_back_and_nothing_fits_is_accepted(backend):
+    # The n1 case of the evaluation: the only affordable dish has 8 g, the user asked for high protein (10 g).
+    oats = {**recommendation(meal_id=3, price="6.5"), "meal_name": "Oats"}
+    llm = FakeLLM(tool_reply(("search_meals", {"max_price": 7})), final_reply(oats), final_reply(NO_MATCH))
+    tools = AgentTools(backend, NUTRITION, RunContext(user_id=7, min_protein_g=10))
+    result = run(_engine["run"](llm, tools, "High protein under $7", model="gpt-4o-mini", system_prompt="SYSTEM"))
+
+    assert "PROTEIN_TOO_LOW" in llm.calls[2]["messages"][-1]["content"]
+    assert result.status is Status.SUCCESS and result.recommendation.meal_id is None
+    assert result.events[-1]["constraints"]["min_protein_g"] == 10          # recorded in the trace
+
+
+def test_an_agent_that_insists_on_the_low_protein_dish_is_never_shown(backend):
+    oats = {**recommendation(meal_id=3, price="6.5"), "meal_name": "Oats"}
+    llm = FakeLLM(tool_reply(("search_meals", {"max_price": 7})), *[final_reply(oats)] * 3)
+    tools = AgentTools(backend, NUTRITION, RunContext(user_id=7, min_protein_g=10))
+    result = run(_engine["run"](llm, tools, "High protein under $7", model="gpt-4o-mini", system_prompt="SYSTEM"))
+    assert result.status is Status.UNVERIFIED and "PROTEIN_TOO_LOW" in result.error
+
+
 # ---- failures outside the model's control ----
 
 def test_an_llm_failure_ends_the_run_with_an_error_status_instead_of_raising(backend):

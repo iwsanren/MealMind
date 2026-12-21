@@ -52,7 +52,7 @@ class VerifyReport:
 
 
 def check_hard_constraints(meal: Meal, constraints: Constraints) -> list[Issue]:
-    """The meal itself must satisfy the user's budget and allergen constraints; unknown never satisfies."""
+    """The meal itself must satisfy the user's budget, allergen and protein constraints; unknown never satisfies."""
     issues: list[Issue] = []
     if constraints.max_price is not None:
         if meal.price is None:
@@ -70,6 +70,15 @@ def check_hard_constraints(meal: Meal, constraints: Constraints) -> list[Issue]:
             if hit:
                 issues.append(Issue("CONTAINS_ALLERGEN", Severity.FAIL,
                                     f"'{meal.name}' contains {', '.join(hit)}, which the user must avoid"))
+    if constraints.min_protein_g is not None:
+        if meal.protein_g is None:
+            issues.append(Issue("PROTEIN_UNKNOWN", Severity.FAIL,
+                                f"'{meal.name}' has unknown protein, so it cannot be shown to reach the "
+                                f"{constraints.min_protein_g:g} g the user asked for"))
+        elif meal.protein_g < constraints.min_protein_g:
+            issues.append(Issue("PROTEIN_TOO_LOW", Severity.FAIL,
+                                f"'{meal.name}' has {meal.protein_g:g} g protein, below the "
+                                f"{constraints.min_protein_g:g} g the user asked for"))
     return issues
 
 

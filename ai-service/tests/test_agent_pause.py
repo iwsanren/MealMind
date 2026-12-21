@@ -222,3 +222,47 @@ def test_without_the_option_the_old_behaviour_is_unchanged(db, backend):
 
     assert result.status is Status.SUCCESS and result.recommendation.meal_id is None
     assert saved is not None and saved.checkpoint["channel_values"]["result"]["status"] == "SUCCESS"
+
+
+def edit_saved_context(db, thread_id, change):
+    """Rewrite the paused run's saved tool context in place, as if another version of the code had written it."""
+    async def go():
+        async with AsyncSqliteSaver.from_conn_string(str(db)) as saver:
+            saved = await saver.aget_tuple({"configurable": {"thread_id": thread_id}})
+            change(saved.checkpoint["channel_values"]["tool_context"])
+            kind, blob = saver.serde.dumps_typed(saved.checkpoint)
+            await saver.conn.execute("UPDATE checkpoints SET type = ?, checkpoint = ? WHERE thread_id = ? AND checkpoint_id = ?",
+                                     (kind, blob, thread_id, saved.checkpoint["id"]))
+            await saver.conn.commit()
+    run(go())
+
+
+OATS = {**recommendation(meal_id=3, price="6.5"), "meal_name": "Oats"}
+SEARCH_AGAIN = ("search_meals", {"max_price": 20, "exclude_allergens": ["shellfish"]})
+
+
+def test_the_protein_requirement_survives_the_pause(db, backend):
+    async def go():
+        async with AsyncSqliteSaver.from_conn_string(str(db)) as saver:
+            tools = AgentTools(backend, NUTRITION, RunContext(user_id=7, min_protein_g=10))
+            return await run_agent_graph(FakeLLM(tool_reply(TOO_CHEAP)), tools, MESSAGE, checkpointer=saver,
+                                         allow_questions=True, meta={"session_id": "sess_1", "user_id": 7}, **KW)
+    first = run(go())
+    llm = FakeLLM(tool_reply(SEARCH_AGAIN), final_reply(OATS), final_reply(recommendation()))   # Oats: 8 g
+
+    second = resume(db, backend, llm, {"decision": "raise_budget", "max_price": 20}, thread_id=first.trace_id)
+
+    assert "PROTEIN_TOO_LOW" in llm.calls[2]["messages"][-1]["content"]
+    assert second.status is Status.SUCCESS and second.recommendation.meal_id == 1
+
+
+def test_a_run_paused_before_the_protein_field_existed_can_still_be_resumed(db, backend):
+    first, _ = paused(db, backend)
+    edit_saved_context(db, first.trace_id, lambda context: context.pop("min_protein_g"))
+    tools = fresh_tools(backend)
+
+    second = resume(db, backend, FakeLLM(tool_reply(SEARCH_AGAIN), final_reply(OATS)),
+                    {"decision": "raise_budget", "max_price": 20}, thread_id=first.trace_id, tools=tools)
+
+    # It finishes as it would have before: no protein requirement was saved, so none is enforced.
+    assert second.status is Status.SUCCESS and tools.context.min_protein_g is None

@@ -136,3 +136,25 @@ def test_both_agent_engines_give_the_same_answer_through_the_endpoint(backend, e
     data = http.post("/v1/recommend", json=BODY).json()
     assert data["status"] == "SUCCESS" and data["recommendation"]["meal_id"] == 1 and data["llm_calls"] == 2
     assert [e["type"] for e in backend.traces[0]["events"]] == ["run_start", "llm_call", "tool_call", "llm_call", "verify", "final"]
+
+
+OATS = {**recommendation(meal_id=3, price="6.5"), "meal_name": "Oats"}      # 8 g protein
+SEARCH = ("search_meals", {"max_price": 20})
+
+
+@pytest.mark.parametrize("engine", ["handwritten", "langgraph"])
+def test_a_protein_need_in_the_users_words_is_enforced_whatever_the_model_reports(backend, engine):
+    llm = FakeLLM(tool_reply(SEARCH), *[final_reply(OATS)] * 3)             # the model never mentions the requirement
+    response = use(llm, backend, agent_engine=engine).post(
+        "/v1/recommend", json={**BODY, "user_message": "at least 30 grams of protein, under $20", "exclude_meal_ids": []})
+    assert response.json()["status"] == "UNVERIFIED" and response.json()["recommendation"] is None
+    assert "PROTEIN_TOO_LOW" in response.json()["error"]
+
+
+def test_a_high_protein_slot_from_an_earlier_turn_stays_a_soft_preference(backend):
+    llm = FakeLLM(tool_reply(SEARCH), final_reply(OATS))
+    response = use(llm, backend).post(
+        "/v1/recommend", json={**BODY, "user_message": "something light", "exclude_meal_ids": [],
+                              "slots": {"healthGoal": ["High Protein"]}})
+    assert "healthGoal: High Protein" in llm.calls[0]["messages"][1]["content"]     # the model still sees it
+    assert response.json()["status"] == "SUCCESS"

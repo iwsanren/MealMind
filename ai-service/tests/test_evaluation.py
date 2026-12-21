@@ -8,6 +8,7 @@ import pytest
 
 from app.config import DEFAULT_NUTRITION_FILE
 from app.nutrition import NutritionReference
+from app.protein import min_protein_from
 from app.schemas import ALLERGEN_TOKENS
 from app.spend import SpendTracker, cost_usd
 from evaluation import build_dataset as bd, harness as h
@@ -250,6 +251,34 @@ def test_arm_b_verifies_with_the_true_constraints_and_gets_to_fix_its_answer():
     assert (outcome.status, outcome.llm_calls) == ("SUCCESS", 2)
     assert "OVER_BUDGET" in llm.calls[1]["messages"][-1]["content"]
     assert outcome.recommendation["meal_id"] == 1 and score_for(outcome)["correct_outcome"]
+
+
+def test_arm_b_also_enforces_the_true_protein_need():
+    assert h.true_constraints(CASE["n1"]).min_protein_g == 10 and h.true_constraints(CASE["h6"]).min_protein_g == 40
+    assert h.true_constraints(CASE["b1"]).min_protein_g is None
+    bar = next(m for m in CATALOG if m["name"] == "Mixed Nuts Energy Bar")        # 4 dollars, no wheat, but 7 g
+    llm = FakeLLM(final_reply(rec(bar["id"])), final_reply(NO_MATCH))
+    outcome, _ = run_arm("B", llm, case_id="n1")
+    assert "PROTEIN_TOO_LOW" in llm.calls[1]["messages"][-1]["content"]
+    assert score_for(outcome, "n1")["correct_outcome"]
+
+
+def test_the_protein_rule_reads_every_evaluation_message_as_the_dataset_means_it():
+    assert {c["id"]: min_protein_from(c["user_message"]) for c in CASES} == {
+        c["id"]: h.true_constraints(c).min_protein_g for c in CASES}
+
+
+def test_arm_c_reads_the_protein_need_from_the_message_and_not_from_the_true_constraints():
+    bar = next(m for m in CATALOG if m["name"] == "Mixed Nuts Energy Bar")
+    search = tool_reply(("search_meals", {"max_price": 4, "exclude_allergens": ["wheat"]}))
+
+    def run_c(case, *answers):
+        return asyncio.run(h.run_agent_arm(FakeLLM(search, *answers), case, CATALOG, h.load_slot_options(), NUTRITION,
+                                           model="gpt-4o-mini", temperature=0.0, spend=SpendTracker(cap_usd=1.0), prompt_version="v5"))
+
+    assert run_c(CASE["n1"], *[final_reply(rec(bar["id"]))] * 3).status == "UNVERIFIED"
+    silent = {**CASE["n1"], "user_message": "Under 4 dollars, no wheat."}         # the dataset knows, the message does not say
+    assert run_c(silent, final_reply(rec(bar["id"]))).status == "SUCCESS"
 
 
 def test_arm_b_withholds_an_answer_that_never_passes():
