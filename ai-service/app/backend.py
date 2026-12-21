@@ -35,7 +35,7 @@ class BackendClient:
             # Class name only: never echo URLs or payloads from a failed request.
             raise ToolError(f"backend unreachable ({type(e).__name__})") from e
         if response.status_code >= 400:
-            # The backend answers 4xx with {"message": ...}; a malformed body is a 500 with the same shape.
+            # The backend answers every error with {"message": ...}; for a 500 the text is always the same.
             try:
                 message = response.json().get("message", "")
             except ValueError:

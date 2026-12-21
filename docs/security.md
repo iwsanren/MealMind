@@ -47,6 +47,19 @@ Where it lives in the code (`backend/src/main/java/com/mealmind/`):
 | `security/CurrentUserIdArgumentResolver` | The only place that turns a token into a user id for controllers |
 | `service/auth/AuthService` | Email and password rules, registration, login |
 
+### Error answers
+
+Every error of a controller has the body `{"message": "..."}` (`exception/GlobalExceptionHandler`).
+
+| Status | When | Text |
+|---|---|---|
+| 400 | A rule is broken, a parameter is missing or has the wrong type, the body is missing or not valid JSON | Says what is wrong. For an unreadable body it is a fixed text, because the parser's own text can quote the body |
+| 404, 409, 429 | See the sections below | Written for the user |
+| 405, 415 | Wrong method (with an `Allow` header) or wrong content type | The name of the status |
+| 500 | Anything unexpected | Always `Internal server error` |
+
+The details of a 500, such as the failing SQL, are only in the backend log ("Unexpected error" with the stack trace). MyBatis prints `?` for the values of a statement, but MySQL's own text can quote a value, for example a duplicate key, so treat the log as confidential. The login check comes first: without a token, a wrong method or an unknown URL is a 401.
+
 ### Accounts and passwords
 
 - The email is trimmed and lower-cased, so `Ann@Example.com` and `ann@example.com` are one account.
@@ -213,7 +226,9 @@ There are deliberately **no default values**. A default in the source code would
 
 Each service accepts exactly one value, so a rotation without that short gap is not possible. It would need two valid values for a while (old and new), which is not worth it for one instance and a working fallback.
 
-**What must never be in a log:** passwords, hashes, tokens and secrets. The request and response objects that carry them hide their content in `toString()`, the user mapper is pinned to `INFO` (at `DEBUG` MyBatis prints statement parameters, including the hash), and tests check the captured log with detailed logging switched on (`AuthApiIntegrationTest`, `InternalAccessIntegrationTest`, `AgentClientTest`, `ai-service/tests/test_auth.py`).
+**What must never be in a log:** passwords, hashes, tokens and secrets. The request and response objects that carry them hide their content in `toString()`, three loggers are pinned to `INFO`, and tests check the captured log with detailed logging switched on (`AuthApiIntegrationTest`, `GlobalExceptionHandlerTest`, `InternalAccessIntegrationTest`, `AgentClientTest`, `ai-service/tests/test_auth.py`).
+
+The pinned loggers are the user mapper (at `DEBUG` MyBatis prints statement parameters, including the hash) and two of Spring MVC that quote the JSON parser's error, which can contain a piece of the request body.
 
 ## 9. Known limitations
 
@@ -242,7 +257,8 @@ Each service accepts exactly one value, so a rotation without that short gap is 
 | 401 on `/api/v1/meals/public`, which is public | The request carries an invalid token. A bad token is refused everywhere; without a token the endpoint works |
 | 401 on an endpoint that should be public | It is not on the public list in `SecurityConfig`; everything else is closed |
 | 404 although the id exists in the database | It belongs to another user. Compare `user_id` or `owner_user_id` with the `id` that `/me` returns |
-| 500 with "foreign key constraint" when saving | The token belongs to an account that is no longer in the database, for example after the database was reset. Log out and in again |
+| 500 "Internal server error" | The reason is in the backend log: look for "Unexpected error" at that time |
+| 500 when saving, and "foreign key constraint" in the backend log | The token belongs to an account that is no longer in the database, for example after the database was reset. Log out and in again |
 | 401 at login although the password is right | The email differs, or it is a legacy account without a password |
 | The page jumps to the login by itself | A request got a 401. Look for it in the browser's network tab; usually the token is older than 60 minutes |
 | Signed out in a new tab | Expected: `sessionStorage` belongs to one tab |

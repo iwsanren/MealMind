@@ -94,13 +94,11 @@ class InternalTraceControllerTest {
                 .andExpect(jsonPath("$.message").value(containsString("already exists")));
     }
 
-    /**
-     * Pins an existing quirk instead of hiding it: GlobalExceptionHandler's catch-all turns a body
-     * that is not valid JSON into a 500. Callers (ai-service) must treat both 4xx and 5xx as errors.
-     */
     @Test
-    void malformedJsonBodyIsCurrentlyA500() throws Exception {
-        write("{not json").andExpect(status().isInternalServerError());
+    void aMalformedJsonBodyIsA400() throws Exception {
+        write("{not json").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Request body must be valid JSON"));
+        verify(agentTraceService, never()).insert(any());
     }
 
     @Test

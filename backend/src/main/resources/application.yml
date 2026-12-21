@@ -25,6 +25,10 @@ logging:
     # At DEBUG MyBatis logs statement parameters, which for this mapper include the password hash. Pinned to INFO so
     # that switching com.mealmind to DEBUG does not print hashes.
     com.mealmind.mapper.AppUserMapper: INFO
+    # At DEBUG these two quote the JSON parser's error, which can contain a piece of the request body, such as a
+    # password. Pinned for the same reason.
+    org.springframework.web.method.HandlerMethod: INFO
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
 
 mealmind:
   # There are deliberately no default secrets: without them the application does not start (see docs/security.md).
