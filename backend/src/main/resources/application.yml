@@ -20,7 +20,16 @@ server:
 mybatis:
   mapper-locations: classpath:mapper/*.xml
 
+logging:
+  level:
+    # At DEBUG MyBatis logs statement parameters, which for this mapper include the password hash. Pinned to INFO so
+    # that switching com.mealmind to DEBUG does not print hashes.
+    com.mealmind.mapper.AppUserMapper: INFO
+
 mealmind:
+  # Login tokens (JWT, HS256). There is deliberately no default secret: without it the application does not start.
+  auth:
+    jwt-secret: ${MEALMIND_JWT_SECRET:}
   # Offline evaluation output shown on the Evaluations page (read-only). Paths are relative to where the backend starts
   # (backend/); a missing folder just means "no runs".
   evaluation:

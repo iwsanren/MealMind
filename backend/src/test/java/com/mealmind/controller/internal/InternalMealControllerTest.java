@@ -7,6 +7,7 @@ import com.mealmind.model.MealItem;
 import com.mealmind.model.MealRankRequest;
 import com.mealmind.model.MealSearchRequest;
 import com.mealmind.model.SlotBundle;
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.meal.MealRankService;
 import com.mealmind.service.meal.MealSearchService;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -30,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of POST /internal/v1/meals/search. Services are mocked: this does not test SQL or ranking logic. */
 @WebMvcTest(InternalMealController.class)
+@Import(SecurityConfig.class)
 class InternalMealControllerTest {
 
     @Autowired

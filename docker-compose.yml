@@ -24,6 +24,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/mealmind?serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: mealmind
       SPRING_DATASOURCE_PASSWORD: mealmind
+      # Signs the login tokens. No default on purpose: compose stops here when it is missing (see docs/security.md).
+      MEALMIND_JWT_SECRET: ${MEALMIND_JWT_SECRET:?set MEALMIND_JWT_SECRET in backend/.env, see docs/security.md}
       # Chat -> ai-service. Off unless you opt in; any ai-service failure falls back to the rule-based recommender.
       MEALMIND_AGENT_ENABLED: ${MEALMIND_AGENT_ENABLED:-false}
       MEALMIND_AGENT_BASE_URL: http://ai-service:8000

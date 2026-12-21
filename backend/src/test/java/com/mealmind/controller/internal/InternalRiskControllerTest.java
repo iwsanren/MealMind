@@ -1,5 +1,6 @@
 package com.mealmind.controller.internal;
 
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.risk.RiskGuardService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of POST /internal/v1/risk/check, using the REAL RiskGuardService (it is pure logic). */
 @WebMvcTest(InternalRiskController.class)
-@Import(RiskGuardService.class)
+@Import({RiskGuardService.class, SecurityConfig.class})
 class InternalRiskControllerTest {
 
     @Autowired

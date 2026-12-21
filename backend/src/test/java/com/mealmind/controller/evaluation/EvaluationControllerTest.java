@@ -5,11 +5,13 @@ import com.mealmind.dto.evaluation.EvaluationRun;
 import com.mealmind.dto.evaluation.EvaluationRunSummary;
 import com.mealmind.exception.MealException;
 import com.mealmind.exception.NotFoundException;
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.evaluation.EvaluationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -26,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of /api/v1/evaluations. The service is mocked; id and path safety are tested where they are enforced. */
 @WebMvcTest(EvaluationController.class)
+@Import(SecurityConfig.class)
 class EvaluationControllerTest {
 
     @Autowired

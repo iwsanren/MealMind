@@ -3,11 +3,13 @@ package com.mealmind.controller.session;
 import com.mealmind.dto.recommend.RecommendResponse;
 import com.mealmind.dto.recommend.RecommendResponse.Source;
 import com.mealmind.exception.MealException;
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.recommend.RecommendationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -23,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of POST /api/v1/sessions/{id}/recommend. The service is mocked. */
 @WebMvcTest(RecommendController.class)
+@Import(SecurityConfig.class)
 class RecommendControllerTest {
 
     @Autowired

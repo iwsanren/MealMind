@@ -1,12 +1,14 @@
 package com.mealmind.controller.internal;
 
 import com.mealmind.exception.MealException;
+import com.mealmind.security.SecurityConfig;
 import com.mealmind.service.feedback.RecentFeedbackService;
 import com.mealmind.service.feedback.RecentFeedbackService.RecentFeedback;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
@@ -20,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP contract of GET /internal/v1/users/{userId}/recent-feedback. */
 @WebMvcTest(InternalFeedbackController.class)
+@Import(SecurityConfig.class)
 class InternalFeedbackControllerTest {
 
     @Autowired
