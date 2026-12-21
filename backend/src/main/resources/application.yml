@@ -27,9 +27,18 @@ logging:
     com.mealmind.mapper.AppUserMapper: INFO
 
 mealmind:
-  # Login tokens (JWT, HS256). There is deliberately no default secret: without it the application does not start.
+  # There are deliberately no default secrets: without them the application does not start (see docs/security.md).
   auth:
+    # Signs the login tokens (JWT, HS256).
     jwt-secret: ${MEALMIND_JWT_SECRET:}
+    # ai-service sends this one to /internal/**.
+    internal-token: ${MEALMIND_INTERNAL_TOKEN:}
+    # We send this one to ai-service. Only required when the agent is enabled.
+    ai-service-token: ${MEALMIND_AI_SERVICE_TOKEN:}
+  # How often one user may ask for a recommendation: requests per minute, and how many may come at once.
+  recommend:
+    rate-per-minute: ${MEALMIND_RECOMMEND_RATE_PER_MINUTE:10}
+    rate-burst: ${MEALMIND_RECOMMEND_RATE_BURST:5}
   # Offline evaluation output shown on the Evaluations page (read-only). Paths are relative to where the backend starts
   # (backend/); a missing folder just means "no runs".
   evaluation:

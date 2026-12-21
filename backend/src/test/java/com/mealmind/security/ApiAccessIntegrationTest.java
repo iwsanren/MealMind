@@ -209,6 +209,19 @@ class ApiAccessIntegrationTest {
     }
 
     @Test
+    void theRecommendationLimitCountsPerUser() throws Exception {
+        String url = "/api/v1/sessions/" + bobsSession + "/recommend";
+        List<Integer> statuses = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            statuses.add(as(bob, post(url).content("{\"message\":\"lunch\"}")).andReturn().getResponse().getStatus());
+        }
+
+        assertThat(statuses).containsExactly(200, 200, 200, 200, 200, 429);
+        // Ann is not affected: she gets the usual answer for a session that is not hers
+        asAnn(post(url).content("{\"message\":\"lunch\"}")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void feedbackIsStoredUnderTheTokenAndNeverUnderAnotherUser() throws Exception {
         asAnn(post("/api/v1/feedback").content("{\"sessionId\":\"sess_by_ann\",\"itemId\":2,\"action\":\"DISLIKE\"}"))
                 .andExpect(status().isOk());

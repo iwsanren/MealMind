@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import static com.mealmind.support.ServiceCalls.aiService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +41,7 @@ class InternalTraceControllerTest {
     AgentTraceService agentTraceService;
 
     private ResultActions write(String json) throws Exception {
-        return mockMvc.perform(post("/internal/v1/traces").contentType(MediaType.APPLICATION_JSON).content(json));
+        return mockMvc.perform(post("/internal/v1/traces").with(aiService()).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     @Test

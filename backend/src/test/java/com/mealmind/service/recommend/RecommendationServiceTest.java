@@ -163,7 +163,8 @@ class RecommendationServiceTest {
     void transportFailuresFallBackToo() {
         when(search.search(any())).thenReturn(List.of());
         when(rank.rank(any())).thenReturn(List.of());
-        for (String reason : List.of("AGENT_TIMEOUT", "AGENT_UNREACHABLE", "AGENT_HTTP_503", "AGENT_BAD_RESPONSE")) {
+        for (String reason : List.of("AGENT_TIMEOUT", "AGENT_UNREACHABLE", "AGENT_RATE_LIMITED", "AGENT_HTTP_503",
+                "AGENT_BAD_RESPONSE")) {
             doThrow(new AgentCallException(reason, null)).when(agent).recommend(any());   // doThrow: re-stubbing must not call the old stub
             RecommendResponse response = service(true).recommend(SESSION, USER, "dinner", false);
             assertThat(response.source()).isEqualTo(Source.RULES);

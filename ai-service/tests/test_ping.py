@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from app import llm
 from app.config import Settings, get_settings
 from app.main import app, get_client
+from tests.conftest import AUTH
 
 
 class FakeClient:
@@ -45,7 +46,7 @@ def use(client, model="test-model"):
 def test_ping_returns_model_reply():
     fake = FakeClient("pong")
     use(fake)
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "model": "test-model", "reply": "pong"}
     assert fake.calls[0]["model"] == "test-model"
@@ -53,7 +54,7 @@ def test_ping_returns_model_reply():
 
 def test_ping_without_key_returns_503():
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None)
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 503
 
 
@@ -62,14 +63,14 @@ def test_ping_with_blank_key_returns_503_not_500(blank):
     # A blank key used to slip past the "is None" check and crash inside the SDK with a 500 + traceback.
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, openai_api_key=SecretStr(blank),
                                                               openai_model="test-model")
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 503
     assert "not configured" in response.json()["detail"]
 
 
 def test_ping_without_model_returns_503_instead_of_guessing_a_model():
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, openai_api_key=SecretStr("sk-test-secret"))
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 503
     assert "OPENAI_MODEL" in response.json()["detail"]
 
@@ -82,7 +83,7 @@ def test_ping_upstream_error_returns_502_without_leaking_key():
         body=None,
     )
     use(FakeClient(error=error))
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 502
     assert "sk-test-secret" not in response.text
 
@@ -91,7 +92,7 @@ def test_ping_connection_failure_returns_502_with_a_generic_message():
     # A failure that never got an HTTP status (no connection) takes the other except branch in /ping.
     error = openai.APIConnectionError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
     use(FakeClient(error=error))
-    response = TestClient(app).post("/ping")
+    response = TestClient(app, headers=AUTH).post("/ping")
     assert response.status_code == 502
     assert response.json()["detail"] == "Could not reach OpenAI"
 
@@ -107,7 +108,7 @@ def test_client_is_created_once_and_reused(monkeypatch):
     monkeypatch.setattr(llm, "make_client", fake_make_client)
     app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, openai_api_key=SecretStr("sk-test-secret"), openai_model="m")
-    http = TestClient(app)
+    http = TestClient(app, headers=AUTH)
     http.post("/ping")
     http.post("/ping")
     assert len(created) == 1  # one shared client, not one per request

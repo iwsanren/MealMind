@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # ai-service/app/config.py -> MealMind/backend/.env
@@ -52,6 +52,15 @@ class Settings(BaseSettings):
     # spend cap, so one stuck or looping request cannot run up a bill.
     agent_deadline_s: float = 30.0
     agent_request_cap_usd: float = 0.05
+
+    # One limit for the whole process (see app/rate_limit.py): calls per minute, and how many may come at once.
+    agent_rate_per_minute: int = Field(default=20, ge=1)
+    agent_rate_burst: int = Field(default=10, ge=1)
+
+    # Service tokens (see app/auth.py). Optional here, because evaluation and the fake-model demos need neither; the
+    # service itself refuses to start without them.
+    mealmind_ai_service_token: SecretStr | None = None
+    mealmind_internal_token: SecretStr | None = None
 
     # Java backend (internal API for tools).
     internal_api_base_url: str = "http://localhost:8080"

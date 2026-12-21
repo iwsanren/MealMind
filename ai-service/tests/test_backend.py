@@ -4,11 +4,11 @@ import httpx
 import pytest
 
 from app.backend import BackendClient, ToolError
-from tests.conftest import run
+from tests.conftest import INTERNAL_TOKEN, run
 
 
 def client_with(handler) -> BackendClient:
-    return BackendClient("http://backend.test", transport=httpx.MockTransport(handler))
+    return BackendClient("http://backend.test", transport=httpx.MockTransport(handler), token=INTERNAL_TOKEN)
 
 
 def test_search_posts_the_body_and_returns_json():
@@ -56,6 +56,36 @@ def test_unreachable_backend_is_a_tool_error_that_does_not_leak_the_url():
         run(client_with(handler).risk_check("x"))
     assert "ConnectError" in str(excinfo.value)
     assert "backend.test" not in str(excinfo.value)
+
+
+def test_the_internal_token_is_sent_to_internal_endpoints_only():
+    # The public API would read it as a user's login token and answer 401; and no secret goes where it is not needed.
+    seen = {}
+
+    def handler(request):
+        seen[request.url.path] = request.headers.get("Authorization")
+        return httpx.Response(200, json={})
+
+    async def call_everything():
+        c = client_with(handler)
+        await c.search_meals({})
+        await c.recent_feedback(7)
+        await c.risk_check("x")
+        await c.write_trace({})
+        await c.slot_options()
+
+    run(call_everything())
+    assert seen.pop("/api/v1/slot-options") is None
+    assert len(seen) == 4 and set(seen.values()) == {f"Bearer {INTERNAL_TOKEN}"}
+
+
+def test_a_refused_internal_token_is_a_tool_error_without_the_token():
+    def handler(request):
+        return httpx.Response(401, json={"message": "Authentication required"})
+
+    with pytest.raises(ToolError, match="HTTP 401") as excinfo:
+        run(client_with(handler).search_meals({}))
+    assert INTERNAL_TOKEN not in str(excinfo.value)
 
 
 def test_slot_options_are_fetched_once():

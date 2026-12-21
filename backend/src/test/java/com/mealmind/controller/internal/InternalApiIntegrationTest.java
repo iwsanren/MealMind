@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
+import static com.mealmind.support.ServiceCalls.aiService;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -53,7 +54,7 @@ class InternalApiIntegrationTest {
     }
 
     private ResultActions search(String json) throws Exception {
-        return mockMvc.perform(post("/internal/v1/meals/search").contentType(MediaType.APPLICATION_JSON).content(json));
+        return mockMvc.perform(post("/internal/v1/meals/search").with(aiService()).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     @Test
@@ -100,7 +101,7 @@ class InternalApiIntegrationTest {
         feedbackService.save(user, new FeedbackRequest("sess_it", 999_999_999L, "LIKE", 5, null)); // meal does not exist
         feedbackService.save(user, new FeedbackRequest("sess_it", 1L, "LIKE", 5, null));
 
-        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback"))
+        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback").with(aiService()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(2))
                 .andExpect(jsonPath("$.items[0].mealName").value("Grilled Chicken Caesar Salad"))
@@ -108,7 +109,7 @@ class InternalApiIntegrationTest {
                 .andExpect(jsonPath("$.items[1].mealName").value("Classic Cheeseburger with Fries"))
                 .andExpect(jsonPath("$.items[1].action").value("DISLIKE"));
 
-        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback?limit=0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/internal/v1/users/" + user + "/recent-feedback?limit=0").with(aiService())).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -117,7 +118,7 @@ class InternalApiIntegrationTest {
         String body = "{\"traceId\":\"" + traceId + "\",\"sessionId\":\"sess_it\",\"userId\":" + user
                 + ",\"status\":\"SUCCESS\",\"durationMs\":42,\"events\":[{\"round\":1,\"tool\":\"search_meals\"},{\"round\":2}]}";
 
-        mockMvc.perform(post("/internal/v1/traces").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/internal/v1/traces").with(aiService()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.eventCount").value(2));
 
@@ -128,7 +129,7 @@ class InternalApiIntegrationTest {
                 .andExpect(jsonPath("$.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.traceJson", containsString("search_meals")));
 
-        mockMvc.perform(post("/internal/v1/traces").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/internal/v1/traces").with(aiService()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("already exists")));
     }

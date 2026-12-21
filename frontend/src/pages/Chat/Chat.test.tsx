@@ -135,6 +135,16 @@ describe('ChatPage', () => {
     expect(input()).toBeEnabled()
   })
 
+  it('says how long to wait when the limit is reached, and lets the user try again', async () => {
+    chatApi(failWith(429, 'Too many requests. Please try again in 6 seconds.'))
+    render(<ChatPage />, { wrapper: SignedIn })
+
+    await send('something light')
+
+    expect(await screen.findByText('Too many requests. Please try again in 6 seconds.')).toBeInTheDocument()
+    expect(input()).toBeEnabled()
+  })
+
   it('shows a generic message for an unexpected error', async () => {
     mockApi({
       'POST /api/v1/sessions': () => {

@@ -3,7 +3,7 @@
     python -m scripts.demo_tools              # scripted walkthrough: search -> verify a good and a bad draft
     python -m scripts.demo_tools --schemas    # print the tool definitions exactly as they are sent to OpenAI
 
-Needs the Java backend running (mvn spring-boot:run in backend/).
+Needs the Java backend running (mvn spring-boot:run in backend/), and the same MEALMIND_INTERNAL_TOKEN as the backend.
 """
 
 import asyncio
@@ -23,7 +23,7 @@ def show(title: str, outcome) -> None:
 
 async def main() -> None:
     settings = get_settings()
-    backend = BackendClient(settings.internal_api_base_url, settings.backend_timeout_s)
+    backend = BackendClient.from_settings(settings)
     nutrition = NutritionReference.from_file(settings.nutrition_reference_file)
     tools = AgentTools(backend, nutrition, RunContext(user_id=1))
     try:

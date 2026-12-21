@@ -3,6 +3,7 @@ package com.mealmind.security;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -15,23 +16,42 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.firewall.HttpStatusRequestRejectedHandler;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
 
 /**
- * Who may call what. Everything needs a login unless it is listed here as public, so a new endpoint that nobody thought
- * about is closed, not open.
+ * Who may call what. Two separate filter chains for two kinds of callers: ai-service with its service token on
+ * /internal/**, and people with a login token everywhere else. Neither token works in the other chain.
+ * Outside /internal/** everything needs a login unless it is listed here as public, so a new endpoint that nobody
+ * thought about is closed, not open.
  */
 @Configuration
 @EnableWebSecurity
-@Import(JwtConfig.class)
+@Import({JwtConfig.class, ServiceTokens.class})
 public class SecurityConfig {
+
+    /** Only for ai-service. First in order: the chain below matches every URL. */
+    @Bean
+    @Order(1)
+    SecurityFilterChain internalSecurity(HttpSecurity http, ServiceTokens tokens) throws Exception {
+        return http
+                .securityMatcher("/internal/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new InternalTokenFilter(tokens), AuthorizationFilter.class)
+                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorizedJson()))
+                .build();
+    }
 
     /**
      * No server-side session, and CSRF protection is off: a CSRF attack relies on credentials the browser attaches by
      * itself (cookies). The token travels in an Authorization header that only our own script adds.
      */
     @Bean
+    @Order(2)
     SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
         AuthenticationEntryPoint unauthorized = unauthorizedJson();
         return http
@@ -42,8 +62,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/meals/public", "/api/v1/slot-options",
                                 "/api/v1/evaluations", "/api/v1/evaluations/**").permitAll()
-                        // Called by ai-service, which has no user token; protected separately in the next step.
-                        .requestMatchers("/internal/**").permitAll()
                         // The static start page, and the page Spring Boot forwards errors to.
                         .requestMatchers("/", "/index.html", "/error").permitAll()
                         .anyRequest().authenticated())

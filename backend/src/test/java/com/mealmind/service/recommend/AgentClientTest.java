@@ -1,12 +1,18 @@
 package com.mealmind.service.recommend;
 
 import com.mealmind.config.AgentProperties;
+import com.mealmind.security.ServiceTokens;
 import com.mealmind.service.recommend.AgentClient.AgentCallException;
 import com.mealmind.service.recommend.AgentClient.AgentOutcome;
 import com.mealmind.service.recommend.AgentClient.AgentRequest;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -21,9 +27,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Talks to a throw-away local HTTP server standing in for ai-service: real sockets, real timeouts, no mocks. */
+@ExtendWith(OutputCaptureExtension.class)
 class AgentClientTest {
 
+    private static final String TOKEN = "fake-ai-service-token-for-unit-tests-0123456789";
+
     private HttpServer server;
+    private String seenAuthorization;
 
     @AfterEach
     void stop() {
@@ -37,6 +47,7 @@ class AgentClientTest {
         stop();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/recommend", exchange -> {
+            seenAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
             if (seenBody != null) {
                 seenBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -61,7 +72,9 @@ class AgentClientTest {
     }
 
     private static AgentClient clientAt(String baseUrl, int readTimeoutMs) {
-        return new AgentClient(new AgentProperties(true, baseUrl, 500, readTimeoutMs), RestClient.builder());
+        ServiceTokens tokens = new ServiceTokens("fake-internal-token-for-unit-tests-0123456789", TOKEN,
+                "fake-jwt-secret-for-unit-tests-0123456789", true);
+        return new AgentClient(new AgentProperties(true, baseUrl, 500, readTimeoutMs), tokens, RestClient.builder());
     }
 
     private static AgentRequest request() {
@@ -99,6 +112,30 @@ class AgentClientTest {
     void aServerErrorBecomesAnHttpReason() throws IOException {
         assertThatThrownBy(() -> clientFor(503, "{\"detail\":\"OPENAI_API_KEY is not configured\"}", 0, 2000, null).recommend(request()))
                 .isInstanceOfSatisfying(AgentCallException.class, e -> assertThat(e.reason()).isEqualTo("AGENT_HTTP_503"));
+    }
+
+    @Test
+    void theServiceTokenIsSentAndARefusalStaysVisibleWithoutTheToken(CapturedOutput output) throws IOException {
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        logging.setLogLevel("org.springframework.web.client", LogLevel.TRACE);
+        try {
+            assertThatThrownBy(() -> clientFor(401, "{\"detail\":\"Authentication required\"}", 0, 2000, null)
+                    .recommend(request()))
+                    .isInstanceOfSatisfying(AgentCallException.class,
+                            e -> assertThat(e.reason()).isEqualTo("AGENT_HTTP_401"));
+        } finally {
+            logging.setLogLevel("org.springframework.web.client", null);
+        }
+        assertThat(seenAuthorization).isEqualTo("Bearer " + TOKEN);
+        assertThat(output.getAll()).contains("ai-service call failed: HTTP 401");
+        assertThat(output.getAll().contains(TOKEN)).as("token in log").isFalse();
+    }
+
+    @Test
+    void theGlobalLimitOfAiServiceHasItsOwnReason() {
+        assertThatThrownBy(() -> clientFor(429, "{\"detail\":\"Too many requests\"}", 0, 2000, null).recommend(request()))
+                .isInstanceOfSatisfying(AgentCallException.class,
+                        e -> assertThat(e.reason()).isEqualTo("AGENT_RATE_LIMITED"));
     }
 
     @Test

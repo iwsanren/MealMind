@@ -6,6 +6,7 @@ from pydantic import SecretStr
 
 from app.config import Settings, get_settings
 from app.main import app, get_backend, get_client, get_nutrition
+from tests.conftest import AUTH
 from tests.test_agent import NO_MATCH, NUTRITION, FakeLLM, final_reply, recommendation, tool_reply
 
 BODY = {"user_message": "dinner under $3, allergic to shellfish", "session_id": "sess_1", "user_id": 7,
@@ -25,7 +26,7 @@ def http(tmp_path, backend):
     app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, openai_api_key=SecretStr("sk-test"), agent_engine="langgraph",
         agent_checkpoint_db=tmp_path / "data" / "checkpoints.sqlite")
-    with TestClient(app) as client:
+    with TestClient(app, headers=AUTH) as client:
         client.state = state
         yield client
     app.dependency_overrides.clear()
@@ -121,7 +122,7 @@ def test_questions_need_the_langgraph_engine(backend):
     app.dependency_overrides[get_nutrition] = lambda: NUTRITION
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, openai_api_key=SecretStr("sk-test"))
     try:
-        client = TestClient(app)
+        client = TestClient(app, headers=AUTH)
         assert client.post("/v1/recommend", json=BODY).status_code == 400
         assert client.post("/v1/recommend/run_x/resume", json=RAISE).status_code == 400
     finally:

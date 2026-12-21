@@ -3,8 +3,10 @@ package com.mealmind.service.recommend;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mealmind.config.AgentProperties;
+import com.mealmind.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -60,7 +62,7 @@ public class AgentClient {
         }
     }
 
-    /** reason is one of AGENT_TIMEOUT, AGENT_UNREACHABLE, AGENT_HTTP_<status>, AGENT_BAD_RESPONSE. */
+    /** reason: AGENT_TIMEOUT, AGENT_UNREACHABLE, AGENT_RATE_LIMITED, AGENT_HTTP_<status> or AGENT_BAD_RESPONSE. */
     public static class AgentCallException extends RuntimeException {
         private final String reason;
 
@@ -76,12 +78,14 @@ public class AgentClient {
 
     private final RestClient restClient;
 
-    public AgentClient(AgentProperties properties, RestClient.Builder builder) {
+    public AgentClient(AgentProperties properties, ServiceTokens tokens, RestClient.Builder builder) {
         // HttpURLConnection-based factory: plain HTTP/1.1, which uvicorn handles without surprises.
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeoutMs());
         factory.setReadTimeout(properties.readTimeoutMs());
-        this.restClient = builder.baseUrl(properties.baseUrl()).requestFactory(factory).build();
+        this.restClient = builder.baseUrl(properties.baseUrl()).requestFactory(factory)
+                .defaultHeaders(headers -> headers.setBearerAuth(tokens.forAiService()))
+                .build();
     }
 
     public AgentOutcome recommend(AgentRequest request) {
@@ -94,8 +98,11 @@ public class AgentClient {
                     .retrieve()
                     .body(AgentOutcome.class);
         } catch (RestClientResponseException e) {
-            log.warn("ai-service call failed: HTTP {}", e.getStatusCode().value());
-            throw new AgentCallException("AGENT_HTTP_" + e.getStatusCode().value(), e);
+            int status = e.getStatusCode().value();
+            log.warn("ai-service call failed: HTTP {}", status);
+            // Its global limit. A reason of its own, because nothing is broken: the service is only busy.
+            throw new AgentCallException(status == HttpStatus.TOO_MANY_REQUESTS.value() ? "AGENT_RATE_LIMITED"
+                    : "AGENT_HTTP_" + status, e);
         } catch (RestClientException e) {
             String reason = classify(e);
             log.warn("ai-service call failed: {}", reason);

@@ -19,13 +19,20 @@ services:
   mealmind-backend:
     build: ./backend
     ports:
-      - "8080:8080"
+      # This machine only. The other containers reach the backend by its service name.
+      - "127.0.0.1:8080:8080"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/mealmind?serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: mealmind
       SPRING_DATASOURCE_PASSWORD: mealmind
       # Signs the login tokens. No default on purpose: compose stops here when it is missing (see docs/security.md).
       MEALMIND_JWT_SECRET: ${MEALMIND_JWT_SECRET:?set MEALMIND_JWT_SECRET in backend/.env, see docs/security.md}
+      # The backend and ai-service identify themselves to each other with these two (docs/security.md, section 4).
+      MEALMIND_INTERNAL_TOKEN: ${MEALMIND_INTERNAL_TOKEN:?set MEALMIND_INTERNAL_TOKEN in backend/.env, see docs/security.md}
+      MEALMIND_AI_SERVICE_TOKEN: ${MEALMIND_AI_SERVICE_TOKEN:?set MEALMIND_AI_SERVICE_TOKEN in backend/.env, see docs/security.md}
+      # Recommendations per user: per minute, and how many at once.
+      MEALMIND_RECOMMEND_RATE_PER_MINUTE: ${MEALMIND_RECOMMEND_RATE_PER_MINUTE:-10}
+      MEALMIND_RECOMMEND_RATE_BURST: ${MEALMIND_RECOMMEND_RATE_BURST:-5}
       # Chat -> ai-service. Off unless you opt in; any ai-service failure falls back to the rule-based recommender.
       MEALMIND_AGENT_ENABLED: ${MEALMIND_AGENT_ENABLED:-false}
       MEALMIND_AGENT_BASE_URL: http://ai-service:8000
@@ -44,11 +51,11 @@ services:
       context: ./ai-service
       additional_contexts:
         knowledge: ./backend/src/main/resources/knowledge
-    # Published on this machine only: the service has no authentication, and /ping and /v1/recommend spend real
-    # money. The backend reaches it by service name over the compose network, so no host port is needed for that.
+    # Published on this machine only: /ping and /v1/recommend spend real money, so the service token is not the only
+    # barrier. The backend reaches it by service name over the compose network, so no host port is needed for that.
     ports:
       - "127.0.0.1:8000:8000"
-    # Only these three variables enter the container (not the whole backend/.env with the database password).
+    # Only these variables enter the container (not the whole backend/.env with the database password and JWT secret).
     # Run as:  docker compose --env-file backend/.env up --build
     # A blank key is allowed: the service then answers 503 and the backend falls back to its rules.
     environment:
@@ -56,6 +63,12 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       LLM_API_URL: ${LLM_API_URL:-}
       INTERNAL_API_BASE_URL: http://mealmind-backend:8080
+      # The same two values as in the backend.
+      MEALMIND_INTERNAL_TOKEN: ${MEALMIND_INTERNAL_TOKEN:?set MEALMIND_INTERNAL_TOKEN in backend/.env, see docs/security.md}
+      MEALMIND_AI_SERVICE_TOKEN: ${MEALMIND_AI_SERVICE_TOKEN:?set MEALMIND_AI_SERVICE_TOKEN in backend/.env, see docs/security.md}
+      # Paid calls of the whole service: per minute, and how many at once.
+      AGENT_RATE_PER_MINUTE: ${AGENT_RATE_PER_MINUTE:-20}
+      AGENT_RATE_BURST: ${AGENT_RATE_BURST:-10}
       # handwritten (default) or langgraph; langgraph is needed for pause-and-ask (allow_questions) and resume.
       AGENT_ENGINE: ${AGENT_ENGINE:-handwritten}
     volumes:

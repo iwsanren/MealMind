@@ -24,7 +24,7 @@ SAMPLES_PER_VARIANT = 2
 
 async def main() -> None:
     settings = get_settings()
-    backend = BackendClient(settings.internal_api_base_url, settings.backend_timeout_s)
+    backend = BackendClient.from_settings(settings)
     tools = AgentTools(backend, NutritionReference.from_file(settings.nutrition_reference_file), RunContext(user_id=1))
     client = make_client(settings)
     good = await tools.definitions()
