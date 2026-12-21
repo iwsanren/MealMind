@@ -153,4 +153,25 @@ Other numbers on the 34 cases (old 1 / old 2 / new): C withheld answers 6 / 9 / 
 - Over-refusal of the agent after an `ALLERGENS_LISTED` failure (section 10.3). Possible directions, not tried: say in the feedback that removing the claim is enough, or make the claim's name harder to misread.
 - The agent answers late and calls `lookup_nutrition` more often with v6.
 - The model writes "treat yourself", which RiskGuard blocks.
-- A clean latency measurement is the next task (C5); latency numbers from the runs above include pacing waits and are not valid.
+- Latency: measured separately in section 13; the durations stored in the evaluation runs above include pacing waits and are not latency.
+
+## 13. Latency (run `latency-20261221-224743`, `evaluation/run_latency.py`)
+
+**How:** arms A and C only, one run at a time (no concurrency), on the same case in each pair, with the order flipped every pair; one warm-up pair first, not counted; 60 counted pairs cycling through the 37 cases; agent prompt v6. The OpenAI SDK's own retries were switched off (`max_retries=0`) so that every retry passes through the paced client, which times its waits; any run that waited for the token budget or backed off after a 429 would be left out and counted. Token budget 180,000 per minute. Spend $0.2637 (cap $0.30).
+
+**Result:** 0 runs waited, 0 rate-limit retries, 0 errors, so all 60 runs per arm are counted. Arm C: 57 SUCCESS, 3 UNVERIFIED (their time is included: they are real requests).
+
+| arm | p50 (95% CI) | p95 (95% CI) | max | over 30 s | model calls per run |
+|---|---|---|---|---|---|
+| A, one call | 3.7 s (3.4-4.1) | 5.2 s (4.9-5.3) | 5.5 s | 0 of 60 | 1.00 |
+| C, agent | 12.4 s (11.6-14.2) | 21.5 s (19.3-23.1) | 24.0 s | 0 of 60 | 5.65 |
+
+Paired by case, C took a median 8.9 s longer than A. The five slowest C runs all used the full 8 model calls. The medians of the first and second half of the session differ by about 0.4 s (A) and 1 s (C).
+
+**How to read it:**
+
+- The intervals are bootstrap intervals over the 60 runs. p95 rests on the slowest 3 runs, so it is the least certain number; a single slow API minute would move it.
+- 0 of 60 runs over 30 s only says that the share is probably below about 5% (the "rule of three", 3/60).
+- What is measured: the model calls (network to OpenAI included) plus the tools and the verifier, which run in-process against `FakeBackend`. What is not: the Java backend, MySQL, the HTTP hops between browser, backend and ai-service, and the backend's own second check. A real request is therefore somewhat slower.
+- Timeouts: ai-service stops an agent run after 30 s (`agent_deadline_s`), before the Java backend gives up after 35 s (`read-timeout-ms`), so the user sees the rule-based answer with a `fallbackReason` rather than a Java timeout. The slowest run measured here (24.0 s) is about 6 s below the ai-service deadline; runs that need all 8 model calls come closest.
+- One session on one day, one model, one network: not a service-level guarantee.

@@ -380,7 +380,7 @@ MealMind/
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and blocks when unsure, so some harmless messages are still stopped (for example "a cured ham sandwich" or "I'm starving").
 - Rate limits are kept in memory (one instance of each service), there is no daily spending cap, and login attempts are not limited (see [`docs/security.md`](docs/security.md)).
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
-- Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
+- Latency was measured once, sequentially, without the Java backend or MySQL: p50 3.7 s for a single call and 12.4 s for the agent, p95 5.2 s and 21.5 s, slowest agent run 24.0 s against a 30 s deadline (60 runs each; [`docs/eval-notes.md`](docs/eval-notes.md) section 13).
 
 **Next steps**
 

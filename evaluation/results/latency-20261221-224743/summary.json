@@ -1,0 +1,83 @@
+{
+  "meta": {
+    "stamp": "20261221-224743",
+    "model": "gpt-4o-mini",
+    "agent_prompt": "v6",
+    "pairs": 60,
+    "tpm": 180000,
+    "spent_usd": 0.263709,
+    "estimate": {
+      "model": "gpt-4o-mini",
+      "arms": {
+        "A": {
+          "runs": 61,
+          "input_tokens_per_run": 4785,
+          "output_tokens_per_run": 222,
+          "estimated_usd": 0.0519
+        },
+        "C": {
+          "runs": 61,
+          "input_tokens_per_run": 14673,
+          "output_tokens_per_run": 467,
+          "estimated_usd": 0.1514
+        }
+      },
+      "estimated_total_usd": 0.2033
+    },
+    "data": "synthetic (evaluation/build_dataset.py)"
+  },
+  "summary": {
+    "arms": {
+      "A": {
+        "runs": 60,
+        "counted": 60,
+        "left_out_waited": 0,
+        "left_out_error": 0,
+        "statuses": {
+          "SUCCESS": 60
+        },
+        "p50_ms": 3716,
+        "p50_ci95_ms": [
+          3407,
+          4129
+        ],
+        "p95_ms": 5182,
+        "p95_ci95_ms": [
+          4902,
+          5312
+        ],
+        "max_ms": 5545,
+        "mean_ms": 3636,
+        "over_30s": 0,
+        "runs_above_p95": 3,
+        "mean_llm_calls": 1.0
+      },
+      "C": {
+        "runs": 60,
+        "counted": 60,
+        "left_out_waited": 0,
+        "left_out_error": 0,
+        "statuses": {
+          "SUCCESS": 57,
+          "UNVERIFIED": 3
+        },
+        "p50_ms": 12369,
+        "p50_ci95_ms": [
+          11628,
+          14224
+        ],
+        "p95_ms": 21518,
+        "p95_ci95_ms": [
+          19282,
+          23136
+        ],
+        "max_ms": 23977,
+        "mean_ms": 12857,
+        "over_30s": 0,
+        "runs_above_p95": 3,
+        "mean_llm_calls": 5.65
+      }
+    },
+    "warm_up_runs": 2
+  }
+}

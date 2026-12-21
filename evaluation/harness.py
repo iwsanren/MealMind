@@ -414,7 +414,9 @@ class TokenPacer:
         self._window: deque[tuple[float, int]] = deque()
         self._lock = asyncio.Lock()
 
-    async def acquire(self, estimated_tokens: int) -> None:
+    async def acquire(self, estimated_tokens: int) -> float:
+        """Returns the seconds this request was made to sleep (0.0 when the minute had room)."""
+        slept = 0.0
         while True:
             async with self._lock:
                 now = time.monotonic()
@@ -422,9 +424,10 @@ class TokenPacer:
                     self._window.popleft()
                 if not self._window or sum(t for _, t in self._window) + estimated_tokens <= self.limit:
                     self._window.append((now, estimated_tokens))
-                    return
-                wait = 60 - (now - self._window[0][0])
-            await asyncio.sleep(max(0.2, wait))
+                    return slept
+                wait = max(0.2, 60 - (now - self._window[0][0]))
+            await asyncio.sleep(wait)
+            slept += wait
 
 
 def estimate_request_tokens(kwargs: dict[str, Any]) -> int:
@@ -442,18 +445,23 @@ class PacedClient:
         self._max_retries = max_retries
         self._base_backoff_s = base_backoff_s
         self.rate_limit_retries = 0
+        # Seconds spent waiting for the token budget or backing off after a 429. That time is inside a run's measured
+        # duration but is not the system's own latency, so the latency measurement leaves out runs that waited at all.
+        self.waited_s = 0.0
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     async def _create(self, **kwargs: Any) -> Any:
         for attempt in range(self._max_retries + 1):
-            await self._pacer.acquire(estimate_request_tokens(kwargs))
+            self.waited_s += await self._pacer.acquire(estimate_request_tokens(kwargs))
             try:
                 return await self._client.chat.completions.create(**kwargs)
             except openai.RateLimitError:
                 if attempt == self._max_retries:
                     raise
                 self.rate_limit_retries += 1
-                await asyncio.sleep(self._base_backoff_s * (2 ** attempt))
+                backoff = self._base_backoff_s * (2 ** attempt)
+                await asyncio.sleep(backoff)
+                self.waited_s += backoff
 
     async def close(self) -> None:
         await self._client.close()
