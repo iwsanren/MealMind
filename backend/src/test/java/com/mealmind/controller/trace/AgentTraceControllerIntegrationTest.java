@@ -5,10 +5,12 @@ import com.mealmind.dto.trace.TraceLabelRequest;
 import com.mealmind.entity.RequestTraceRow;
 import com.mealmind.model.SlotBundle;
 import com.mealmind.service.trace.AgentTraceService;
+import com.mealmind.support.TestUsers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
+@Import(TestUsers.class)
 @Transactional
 class AgentTraceControllerIntegrationTest {
 
@@ -45,6 +48,9 @@ class AgentTraceControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private TestUsers users;
 
     @Autowired
     private AgentTraceService agentTraceService;
@@ -71,7 +77,7 @@ class AgentTraceControllerIntegrationTest {
 
         // findByTraceId
         mockMvc.perform(get(BASE + "/traces/{traceId}", row.getTraceId())
-                        .header("X-User-Id", "1"))
+                        .header("Authorization", users.bearer(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sessionId").value("sess_it_lifecycle"))
                 .andExpect(jsonPath("$.status").value("SUCCESS"))
@@ -79,7 +85,7 @@ class AgentTraceControllerIntegrationTest {
 
         // findBySessionId
         mockMvc.perform(get(BASE + "/sessions/{sessionId}/traces", "sess_it_lifecycle")
-                        .header("X-User-Id", "1"))
+                        .header("Authorization", users.bearer(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].traceId").value(row.getTraceId()));
 
@@ -87,7 +93,7 @@ class AgentTraceControllerIntegrationTest {
         String startAt = LocalDateTime.now().minusMinutes(5).format(ISO);
         String endAt = LocalDateTime.now().plusMinutes(5).format(ISO);
         mockMvc.perform(get(BASE + "/traces")
-                        .header("X-User-Id", "1")
+                        .header("Authorization", users.bearer(1))
                         .param("startAt", startAt)
                         .param("endAt", endAt))
                 .andExpect(status().isOk())
@@ -100,14 +106,14 @@ class AgentTraceControllerIntegrationTest {
                 null,
                 "looks correct");
         mockMvc.perform(put(BASE + "/traces/{traceId}/label", row.getTraceId())
-                        .header("X-User-Id", "1")
+                        .header("Authorization", users.bearer(1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(label)))
                 .andExpect(status().isOk());
 
         // label persisted
         mockMvc.perform(get(BASE + "/traces/{traceId}", row.getTraceId())
-                        .header("X-User-Id", "1"))
+                        .header("Authorization", users.bearer(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.expectedIntent").value("RECOMMEND_MEAL"))
                 .andExpect(jsonPath("$.labelNote").value("looks correct"))
@@ -120,20 +126,20 @@ class AgentTraceControllerIntegrationTest {
         String endAt = LocalDateTime.now().minusMinutes(5).format(ISO);
 
         mockMvc.perform(get(BASE + "/traces")
-                        .header("X-User-Id", "1")
+                        .header("Authorization", users.bearer(1))
                         .param("startAt", startAt)
                         .param("endAt", endAt))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void updateLabel_unknownTraceId_returns400() throws Exception {
+    void updateLabel_unknownTraceId_returns404() throws Exception {
         TraceLabelRequest label = new TraceLabelRequest(null, null, null, "n/a");
 
         mockMvc.perform(put(BASE + "/traces/{traceId}/label", "trace_does_not_exist")
-                        .header("X-User-Id", "1")
+                        .header("Authorization", users.bearer(1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(label)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
     }
 }

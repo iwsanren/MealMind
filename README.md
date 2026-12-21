@@ -151,7 +151,7 @@ A meal can carry multiple tags per dimension. Filtering and recommendation match
 
 ## API Endpoints
 
-Requests that act on personal data expect an `X-User-Id` header (default `1`). The web app has a login and sends its token as well, but only `GET /api/v1/auth/me` requires it so far; see [`docs/security.md`](docs/security.md).
+Meals, sessions, feedback and traces belong to a user, so their endpoints need a login: send `Authorization: Bearer <accessToken>` from `POST /api/v1/auth/login`. The public library, the slot options and the evaluations are open. Somebody else's data answers 404. Details: [`docs/security.md`](docs/security.md).
 
 ```bash
 # Accounts
@@ -364,7 +364,7 @@ MealMind/
 
 - The evaluation uses synthetic data and a single run (see [Evaluation](#evaluation)); the agent still has gaps — it does not check a "high protein" requirement stated in free text, and sometimes leaves a typed claim value empty, which withholds an otherwise good answer.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and also blocks harmless messages that contain a word such as "treat".
-- Login exists but the API does not enforce it yet: apart from `/api/v1/auth/me` the API still trusts the plain `X-User-Id` header, and the internal API and ai-service have no authentication. ai-service is published on localhost only.
+- The internal API and ai-service have no authentication yet. ai-service is published on localhost only. Login attempts are not limited (see [`docs/security.md`](docs/security.md)).
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
 - Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
 
@@ -372,6 +372,6 @@ MealMind/
 
 - Add the missing protein-requirement check to the verifier and fix the empty-claim-value case, then repeat the evaluation (a second full run would also show run-to-run variation).
 - Connect pause-and-ask to the Java chat flow and the chat page.
-- Add authentication for the internal API and ai-service, and real login instead of `X-User-Id`.
+- Add authentication for the internal API and ai-service.
 - Score labeled real traces through the same Evaluations page and API shape.
 - Better slot extraction and a less blunt safety gate.

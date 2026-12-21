@@ -6,6 +6,7 @@ import com.mealmind.entity.MealItemRow;
 import com.mealmind.enums.Allergen;
 import com.mealmind.enums.SourceMode;
 import com.mealmind.exception.MealException;
+import com.mealmind.exception.NotFoundException;
 import com.mealmind.mapper.MealMapper;
 import com.mealmind.model.MealFacts;
 import com.mealmind.model.SlotBundle;
@@ -63,7 +64,7 @@ public class MealService {
         MealItemRow row = toRow(mealId, SourceMode.PERSONAL, userId, request.name(), slots, request.toFacts());
         if (mealMapper.updatePersonal(row) == 0) {
             // 0 rows => not found OR not owned by this user (indistinguishable on purpose)
-            throw new MealException("Personal meal not found or not editable");
+            throw new NotFoundException("Personal meal not found or not editable");
         }
         return toMealItem(mealMapper.findPersonalById(mealId, userId));
     }
@@ -71,7 +72,7 @@ public class MealService {
     @Transactional
     public void deletePersonalMeal(Long userId, Long mealId) {
         if (mealMapper.deletePersonal(mealId, userId) == 0) {
-            throw new MealException("Personal meal not found or not deletable");
+            throw new NotFoundException("Personal meal not found or not deletable");
         }
     }
 

@@ -83,10 +83,7 @@ describe('logging in', () => {
     expect(screen.getByText(TEST_USER.email)).toBeInTheDocument()
     expect(api.callsTo('POST /api/v1/auth/login')[0].body).toEqual({ email: 'ann@example.com', password: PASSWORD })
     await waitFor(() => expect(api.callsTo('GET /api/v1/meals/personal')).toHaveLength(1))
-    expect(api.callsTo('GET /api/v1/meals/personal')[0].headers).toMatchObject({
-      Authorization: `Bearer ${TOKEN}`,
-      'X-User-Id': String(TEST_USER.id),
-    })
+    expect(api.callsTo('GET /api/v1/meals/personal')[0].headers.Authorization).toBe(`Bearer ${TOKEN}`)
   })
 
   it('never leaves the site, whatever the link says', async () => {
@@ -251,7 +248,7 @@ describe('after a reload', () => {
         return late
       },
     })
-    startSession('newer-token', 8)
+    startSession('newer-token')
     await act(async () => {
       answer.open()
       await new Promise((resolve) => setTimeout(resolve, 20))

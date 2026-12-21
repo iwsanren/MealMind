@@ -22,7 +22,7 @@ public class InternalFeedbackController {
         this.recentFeedbackService = recentFeedbackService;
     }
 
-    // userId is always explicit (path), never the X-User-Id default of 1 used by the public API.
+    // The caller is ai-service, not a user, so the user is named explicitly in the path.
     @GetMapping("/{userId}/recent-feedback")
     public RecentFeedbackResponse recentFeedback(
             @PathVariable Long userId,

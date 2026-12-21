@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mealmind.dto.trace.TraceLabelRequest;
 import com.mealmind.entity.RequestTraceRow;
 import com.mealmind.exception.MealException;
+import com.mealmind.exception.NotFoundException;
 import com.mealmind.mapper.AgentTraceMapper;
 import com.mealmind.model.SlotBundle;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,14 @@ class AgentTraceServiceTest {
         verify(mapper).findBySessionId(1L, "sess_a", 1000);
         verify(mapper, org.mockito.Mockito.times(2)).findBySessionId(1L, "sess_a", 1);
         verify(mapper).findBySessionId(1L, "sess_a", 50);
+    }
+
+    @Test
+    void aTraceThatIsNotFoundOrNotOwnedIsAnErrorNotAnEmptyAnswer() {
+        when(mapper.findByTraceId(1L, "trace_1")).thenReturn(null);
+
+        assertThatThrownBy(() -> service.findByTraceId(1L, "trace_1"))
+                .isInstanceOf(NotFoundException.class).hasMessageContaining("not found or not owned");
     }
 
     // ---- labeling ----

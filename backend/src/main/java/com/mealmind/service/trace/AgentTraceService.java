@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mealmind.dto.trace.TraceLabelRequest;
 import com.mealmind.entity.RequestTraceRow;
 import com.mealmind.exception.MealException;
+import com.mealmind.exception.NotFoundException;
 import com.mealmind.mapper.AgentTraceMapper;
 import org.springframework.stereotype.Service;
 
@@ -43,7 +44,11 @@ public class AgentTraceService {
     }
 
     public RequestTraceRow findByTraceId(Long userId, String traceId) {
-        return agentTraceMapper.findByTraceId(userId, traceId);
+        RequestTraceRow row = agentTraceMapper.findByTraceId(userId, traceId);
+        if (row == null) {
+            throw new NotFoundException("Trace not found or not owned by this user");
+        }
+        return row;
     }
 
     /** Most recent traces for one session, newest first. */
@@ -80,7 +85,7 @@ public class AgentTraceService {
 
         int updated = agentTraceMapper.updateLabel(row);
         if (updated == 0) {
-            throw new MealException("Trace not found or not owned by this user");
+            throw new NotFoundException("Trace not found or not owned by this user");
         }
     }
 

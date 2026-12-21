@@ -16,10 +16,6 @@ export class ApiError extends Error {
   }
 }
 
-// Transitional: most endpoints still read X-User-Id instead of the token. Kept in memory only, always the id that
-// /auth/me returned for the token, so nobody can type in somebody else's.
-let userId: number | null = null
-
 /**
  * sessionStorage: survives a reload, ends with the tab, and is not shared with other tabs. A script injected into
  * the page could still read it; docs/security.md compares the alternatives.
@@ -28,14 +24,12 @@ export function getToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY)
 }
 
-export function startSession(token: string, id: number): void {
+export function startSession(token: string): void {
   sessionStorage.setItem(TOKEN_KEY, token)
-  userId = id
 }
 
 export function endSession(): void {
   sessionStorage.removeItem(TOKEN_KEY)
-  userId = null
   window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
 }
 
@@ -54,7 +48,6 @@ export async function apiFetch<T>(path: string, { anonymous = false, ...init }: 
     headers: {
       'Content-Type': 'application/json',
       ...(token && { Authorization: `Bearer ${token}` }),
-      ...(token && userId !== null && { 'X-User-Id': String(userId) }),
       ...init.headers,
     },
   })

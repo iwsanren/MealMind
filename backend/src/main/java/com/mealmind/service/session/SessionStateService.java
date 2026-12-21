@@ -8,6 +8,7 @@ import com.mealmind.entity.SessionRow;
 import com.mealmind.enums.SessionPhase;
 import com.mealmind.enums.SourceMode;
 import com.mealmind.exception.MealException;
+import com.mealmind.exception.NotFoundException;
 import com.mealmind.mapper.SessionMapper;
 import com.mealmind.model.SessionState;
 import com.mealmind.model.SlotBundle;
@@ -71,7 +72,7 @@ public class SessionStateService {
     public SessionState find(String sessionId, Long userId) {
         SessionRow row = sessionMapper.findById(sessionId, userId);
         if (row == null) {
-            throw new MealException("Session not found for this user");
+            throw new NotFoundException("Session not found for this user");
         }
         return fromRow(row, SourceMode.PUBLIC);
     }
@@ -81,7 +82,7 @@ public class SessionStateService {
     public void save(SessionState state) {
         int updated = sessionMapper.update(toRow(state));
         if (updated == 0) {
-            throw new MealException("Session state save failed: session not found for this user");
+            throw new NotFoundException("Session state save failed: session not found for this user");
         }
     }
 

@@ -4,10 +4,12 @@ import com.mealmind.dto.meal.MealRequest;
 import com.mealmind.enums.SourceMode;
 import com.mealmind.model.MealItem;
 import com.mealmind.model.SlotBundle;
+import com.mealmind.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -22,17 +24,22 @@ import static org.assertj.core.api.Assertions.assertThat;
  * rolled back at the end of each test.
  */
 @SpringBootTest
+@Import(TestUsers.class)
 @Transactional
 class MealSearchSqlIntegrationTest {
 
-    // A user id no real or seed data uses, so only this test's rows are visible to the PERSONAL search.
-    private static final long USER = 987_654_321L;
+    // A fresh account, so only this test's rows are visible to the PERSONAL search.
+    private long user;
+
+    @Autowired
+    private TestUsers users;
 
     @Autowired
     private MealService mealService;
 
     @BeforeEach
     void seed() {
+        user = users.create();
         create("cheap-no-allergens", "8.00", List.of());
         create("exactly-15", "15.00", List.of("milk"));
         create("pricey-shellfish", "22.00", List.of("shellfish", "wheat"));
@@ -42,13 +49,13 @@ class MealSearchSqlIntegrationTest {
     }
 
     private void create(String name, String price, List<String> allergens) {
-        mealService.createPersonalMeal(USER, new MealRequest(name, List.of("Lunch"), List.of(), List.of(),
+        mealService.createPersonalMeal(user, new MealRequest(name, List.of("Lunch"), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
                 price == null ? null : new BigDecimal(price), null, null, allergens));
     }
 
     private List<String> search(BigDecimal maxPrice, List<String> excludeAllergens) {
-        return mealService.search(SourceMode.PERSONAL, USER, SlotBundle.empty(), maxPrice, excludeAllergens)
+        return mealService.search(SourceMode.PERSONAL, user, SlotBundle.empty(), maxPrice, excludeAllergens)
                 .stream().map(MealItem::name).toList();
     }
 

@@ -12,7 +12,7 @@ async function signIn(credentials: Credentials) {
   const user = await authApi.getCurrentUser(accessToken)
   // Drops whatever an earlier user left behind (e.g. the chat session id) before the new session starts.
   endSession()
-  startSession(accessToken, user.id)
+  startSession(accessToken)
   return user
 }
 
@@ -35,7 +35,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi.getCurrentUser(token).then(
       (user) => {
         if (isStale()) return
-        startSession(token, user.id)
         setState({ status: 'signedIn', user })
       },
       (error: unknown) => {

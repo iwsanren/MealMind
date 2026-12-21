@@ -16,7 +16,7 @@ describe('session', () => {
   })
 
   it('keeps the token for this tab only, never in localStorage', () => {
-    startSession('fake-token', 5)
+    startSession('fake-token')
 
     expect(getToken()).toBe('fake-token')
     expect(sessionStorage.getItem('mealmind.token')).toBe('fake-token')
@@ -24,7 +24,7 @@ describe('session', () => {
   })
 
   it('removes the token and announces it when the session ends', () => {
-    startSession('fake-token', 5)
+    startSession('fake-token')
 
     endSession()
 
@@ -35,24 +35,23 @@ describe('session', () => {
 })
 
 describe('apiFetch', () => {
-  it('sends the token, the user id and the JSON content type', async () => {
+  it('sends the token and the JSON content type, and nothing that names a user', async () => {
     const api = mockApi({ 'GET /api/thing': { ok: true } })
-    startSession('fake-token', 5)
+    startSession('fake-token')
 
     await apiFetch('/api/thing')
 
     expect(api.calls[0].headers).toEqual({
       'Content-Type': 'application/json',
       Authorization: 'Bearer fake-token',
-      'X-User-Id': '5',
     })
   })
 
-  it('sends neither token nor user id without a login, after a logout, or for an anonymous request', async () => {
+  it('sends no token without a login, after a logout, or for an anonymous request', async () => {
     const api = mockApi({ 'GET /api/thing': {} })
 
     await apiFetch('/api/thing')
-    startSession('fake-token', 5)
+    startSession('fake-token')
     await apiFetch('/api/thing', { anonymous: true })
     endSession()
     await apiFetch('/api/thing')
@@ -64,10 +63,10 @@ describe('apiFetch', () => {
   it('lets the caller override a header and passes the method and body on', async () => {
     const api = mockApi({ 'POST /api/thing': {} })
 
-    await apiFetch('/api/thing', { method: 'POST', body: '{"a":1}', headers: { 'X-User-Id': '42' } })
+    await apiFetch('/api/thing', { method: 'POST', body: '{"a":1}', headers: { 'Content-Type': 'text/plain' } })
 
     expect(api.calls[0]).toMatchObject({ method: 'POST', body: { a: 1 } })
-    expect(api.calls[0].headers['X-User-Id']).toBe('42')
+    expect(api.calls[0].headers['Content-Type']).toBe('text/plain')
   })
 
   it('parses a JSON body', async () => {
@@ -107,7 +106,7 @@ describe('apiFetch', () => {
 describe('a 401 answer', () => {
   it('ends the session when the current token was refused', async () => {
     mockApi({ 'GET /api/thing': failWith(401) })
-    startSession('expired-token', 5)
+    startSession('expired-token')
 
     await expect(apiFetch('/api/thing')).rejects.toMatchObject({ status: 401 })
 
@@ -117,7 +116,7 @@ describe('a 401 answer', () => {
 
   it('leaves the session alone for other errors and for anonymous requests', async () => {
     mockApi({ 'GET /api/broken': failWith(500), 'POST /api/login': failWith(401) })
-    startSession('fake-token', 5)
+    startSession('fake-token')
 
     await expect(apiFetch('/api/broken')).rejects.toThrow()
     await expect(apiFetch('/api/login', { method: 'POST', anonymous: true })).rejects.toThrow()
@@ -129,11 +128,11 @@ describe('a 401 answer', () => {
   it('does not end a newer session when it answers a request of the old one', async () => {
     mockApi({
       'GET /api/slow': () => {
-        startSession('new-token', 6) // somebody logged in while the old request was on its way
+        startSession('new-token') // somebody logged in while the old request was on its way
         return failWith(401)
       },
     })
-    startSession('old-token', 5)
+    startSession('old-token')
 
     await expect(apiFetch('/api/slow')).rejects.toThrow()
 

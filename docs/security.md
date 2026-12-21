@@ -6,9 +6,8 @@ How login works in MealMind, what a token contains, how the secrets are handled,
 
 | Part | State |
 |---|---|
-| Registration, login, `GET /api/v1/auth/me` | Done. `/me` needs a valid token |
+| `/api/v1/**` | Done. Needs a valid token, except for the public endpoints listed in section 3 |
 | Web pages | Chat, personal meals and traces ask for a login. This guides the user; it is **not** protection, because anyone can call the API without our pages |
-| The other `/api/v1/**` endpoints | **Not protected yet.** They still trust the plain `X-User-Id` header (default `1`). The web app already sends the token too, and fills the header with the id that `/me` returned |
 | `/internal/**` (called by ai-service) | **Not protected yet** |
 | ai-service | **Not protected yet.** Published on `127.0.0.1` only |
 
@@ -62,9 +61,30 @@ A CSRF attack works because the browser attaches cookies to a request by itself.
 
 Before migration V5 a user was only a number in a header. V5 creates one account without a password (`legacy-user-<id>@mealmind.invalid`) for every number that already owns data, and always for id 1, which owns the seeded personal meal. Nobody can log in to them. They reserve the ids: without them, the first person to register would be given id 1 and inherit that data.
 
-There are no foreign keys from the data tables to `app_user` yet. As long as the header may name any number, a constraint would turn requests that work today into errors.
+Migration V6 then links meals, sessions and feedback to `app_user` with foreign keys, so data can only belong to an account that exists. It first creates placeholder accounts for numbers that appeared since V5, because a foreign key cannot be added while a single row has no matching account. The trace table has no foreign key on purpose: it is an audit log, and keeping it must not depend on the account.
 
-## 3. The login in the browser
+To move data of an old number to a real account, change the owner in the database (`meal_item.owner_user_id`, and `user_id` in the other tables).
+
+## 3. Who can reach what
+
+The user id comes from **one place only**: the verified token, through `@CurrentUserId`. There is no header, path or body field that can name another user, and no default user.
+
+**Public** (`SecurityConfig`): `POST /auth/register`, `POST /auth/login`, `GET /meals/public`, `GET /slot-options`, `GET /evaluations` and below (all under `/api/v1`). **Everything else needs a login**, also a new endpoint that nobody listed. `ApiAccessIntegrationTest` walks over all endpoints the application really has and fails when one is open without being on its list.
+
+**Somebody else's data looks like missing data.** The ownership check is part of the SQL (`WHERE id = ? AND user_id = ?`), so the code cannot tell the two cases apart either:
+
+| Request for another user's ... | Answer |
+|---|---|
+| personal meal (change, delete), session (recommend), trace (read, label) | 404, with the same body as for an id that does not exist |
+| list of traces of a session | 200 with an empty list |
+
+404 and not 403, because 403 would confirm that the id exists.
+
+**Towards ai-service** the backend sends the user id of the session it has just loaded for the logged-in user. The recommendation request itself has no field for a user id; one that is added to the body is ignored.
+
+Feedback is always stored under the user of the token. It does not check that the session and the meal in it belong to that user: the row can only influence that user's own recommendations, and meals they may not see are filtered out when feedback is read.
+
+## 4. The login in the browser
 
 | File (`frontend/src/`) | Job |
 |---|---|
@@ -90,7 +110,7 @@ There are no foreign keys from the data tables to `app_user` yet. As long as the
 
 `sessionStorage` keeps the design simple and limits the damage: the token lives for at most 60 minutes and disappears with the tab. The real defence against XSS is not to have any: React escapes everything it renders, and the code does not use `dangerouslySetInnerHTML`. For a public product with sensitive data, the `httpOnly` cookie would be the better choice.
 
-## 4. What is in a token
+## 5. What is in a token
 
 A JWT signed with HS256. It is **signed, not encrypted**: anyone who holds it can read it, so it contains nothing secret and no email.
 
@@ -102,7 +122,7 @@ A JWT signed with HS256. It is **signed, not encrypted**: anyone who holds it ca
 
 The backend accepts only HS256. It does not follow the algorithm named in the token, so an unsigned token (`"alg": "none"`) is rejected. Clocks may differ by 60 seconds, so a token can be accepted up to a minute after it expired.
 
-## 5. Secrets
+## 6. Secrets
 
 | Variable | Used by | Purpose |
 |---|---|---|
@@ -126,22 +146,25 @@ There is deliberately **no default value**. A default in the source code would b
 
 **What must never be in a log:** passwords, hashes, tokens and secrets. The request and response objects that carry them hide their content in `toString()`, the user mapper is pinned to `INFO` (at `DEBUG` MyBatis prints statement parameters, including the hash), and `AuthApiIntegrationTest` checks the captured log with detailed logging switched on.
 
-## 6. Known limitations
+## 7. Known limitations
 
 - **A token cannot be withdrawn on its own.** Until it expires (60 minutes) it stays valid, also after a logout. There is no refresh token and no block list; only `/me` checks that the account still exists.
-- **A script injected into the page could read the token** (see the table in section 3).
+- **A script injected into the page could read the token** (see the table in section 4).
 - **Registration tells whether an email is taken** (409). Hiding that needs email confirmation, which this project does not have. Login does not reveal it.
 - **There is no limit on login or registration attempts**, so passwords can be guessed online, slowed down only by BCrypt.
 - **Emails are not verified**, and there is no password reset.
 - **HTTPS is assumed.** The development setup uses plain HTTP on one machine; anywhere else a token could be read on the way.
 
-## 7. When something goes wrong
+## 8. When something goes wrong
 
 | What you see | Likely cause |
 |---|---|
 | The backend stops at startup: "MEALMIND_JWT_SECRET is missing or too short" | Add it to `backend/.env`, or start Compose with `--env-file backend/.env` |
 | 401 on a token that worked before | It is older than 60 minutes, or the secret changed since it was issued |
 | 401 on `/api/v1/meals/public`, which is public | The request carries an invalid token. A bad token is refused everywhere; without a token the endpoint works |
+| 401 on an endpoint that should be public | It is not on the public list in `SecurityConfig`; everything else is closed |
+| 404 although the id exists in the database | It belongs to another user. Compare `user_id` or `owner_user_id` with the `id` that `/me` returns |
+| 500 with "foreign key constraint" when saving | The token belongs to an account that is no longer in the database, for example after the database was reset. Log out and in again |
 | 401 at login although the password is right | The email differs, or it is a legacy account without a password |
 | The page jumps to the login by itself | A request got a 401. Look for it in the browser's network tab; usually the token is older than 60 minutes |
 | Signed out in a new tab | Expected: `sessionStorage` belongs to one tab |

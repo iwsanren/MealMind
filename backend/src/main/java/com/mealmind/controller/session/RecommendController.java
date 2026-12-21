@@ -1,14 +1,13 @@
 package com.mealmind.controller.session;
 
-import com.mealmind.constants.MealMindConstants;
 import com.mealmind.dto.recommend.RecommendRequest;
 import com.mealmind.dto.recommend.RecommendResponse;
 import com.mealmind.exception.MealException;
+import com.mealmind.security.CurrentUserId;
 import com.mealmind.service.recommend.RecommendationService;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,7 +28,7 @@ public class RecommendController {
      */
     @PostMapping
     public RecommendResponse recommend(
-            @RequestHeader(value = MealMindConstants.USER_ID, defaultValue = "1") Long userId,
+            @CurrentUserId Long userId,
             @PathVariable String sessionId,
             @RequestParam(defaultValue = "auto") String mode,
             @RequestBody RecommendRequest request) {
