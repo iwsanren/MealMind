@@ -151,7 +151,7 @@ A meal can carry multiple tags per dimension. Filtering and recommendation match
 
 ## API Endpoints
 
-Requests that act on personal data expect an `X-User-Id` header (default `1`). Registration and login exist, but only `GET /api/v1/auth/me` requires the token so far; see [`docs/security.md`](docs/security.md).
+Requests that act on personal data expect an `X-User-Id` header (default `1`). The web app has a login and sends its token as well, but only `GET /api/v1/auth/me` requires it so far; see [`docs/security.md`](docs/security.md).
 
 ```bash
 # Accounts
@@ -339,7 +339,8 @@ MealMind/
 ├── frontend/
 │   └── src/
 │       ├── test/              # Test helpers (fetch route table, fixtures); the tests sit next to the code
-│       ├── pages/             # Home, Chat, PersonalMeals, PublicMeals, Trace, Evaluations
+│       ├── auth/              # Who is signed in, the route guard, the way back after a login
+│       ├── pages/             # Home, Login, Chat, PersonalMeals, PublicMeals, Trace, Evaluations
 │       ├── components/        # Shared UI: Button, Chip, MealCard, FeedbackButtons, DimensionChipGroup, ...
 │       ├── api/                # Typed API client functions
 │       ├── lib/                # Client-side utilities (session handling, filters)
@@ -363,7 +364,7 @@ MealMind/
 
 - The evaluation uses synthetic data and a single run (see [Evaluation](#evaluation)); the agent still has gaps — it does not check a "high protein" requirement stated in free text, and sometimes leaves a typed claim value empty, which withholds an otherwise good answer.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and also blocks harmless messages that contain a word such as "treat".
-- Login exists but is not enforced yet: apart from `/api/v1/auth/me` the API still trusts the plain `X-User-Id` header, and the internal API and ai-service have no authentication. ai-service is published on localhost only.
+- Login exists but the API does not enforce it yet: apart from `/api/v1/auth/me` the API still trusts the plain `X-User-Id` header, and the internal API and ai-service have no authentication. ai-service is published on localhost only.
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
 - Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
 

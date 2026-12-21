@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { SignedIn } from '../../test/auth'
 import { meal } from '../../test/fixtures'
 import { failWith, gate, mockApi } from '../../test/mockApi'
 import ChatPage from './index'
@@ -31,13 +32,13 @@ function chatApi(answer: object = reply()) {
 
 describe('ChatPage', () => {
   it('starts with a greeting about the public library', () => {
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
     expect(screen.getByText(/suggest something from the public library/)).toBeInTheDocument()
   })
 
   it('creates a session, sends the message and shows the reply with its source', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('something light')
 
@@ -53,7 +54,7 @@ describe('ChatPage', () => {
 
   it('sends on Enter', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await userEvent.type(input(), 'dinner{Enter}')
 
@@ -63,7 +64,7 @@ describe('ChatPage', () => {
 
   it('does not send a blank message', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('   ')
 
@@ -79,7 +80,7 @@ describe('ChatPage', () => {
         return reply()
       },
     })
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('hello')
 
@@ -94,7 +95,7 @@ describe('ChatPage', () => {
 
   it('reuses the session for the next message', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
     const user = userEvent.setup()
 
     await send('first', user)
@@ -107,7 +108,7 @@ describe('ChatPage', () => {
 
   it('shows the AI agent label with the trace id and the recommended meals', async () => {
     chatApi(reply({ source: 'AGENT', fallbackReason: null, traceId: 'tr_9', meals: [meal({ id: 3, name: 'Miso soup' })] }))
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('soup')
 
@@ -117,7 +118,7 @@ describe('ChatPage', () => {
 
   it('shows why a rule-based fallback was used', async () => {
     chatApi(reply({ fallbackReason: 'AGENT_TIMEOUT' }))
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('soup')
 
@@ -126,7 +127,7 @@ describe('ChatPage', () => {
 
   it('shows the API error and re-enables the input', async () => {
     mockApi({ 'POST /api/v1/sessions': failWith(500) })
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('hello')
 
@@ -140,7 +141,7 @@ describe('ChatPage', () => {
         throw new Error('network down')
       },
     })
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await send('hello')
 
@@ -149,7 +150,7 @@ describe('ChatPage', () => {
 
   it('fills the input from a quick reply without sending it', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
 
     await userEvent.click(screen.getByRole('button', { name: 'Low-fat dinner idea' }))
 
@@ -159,7 +160,7 @@ describe('ChatPage', () => {
 
   it('switching to personal resets the conversation and uses the PERSONAL mode', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
     const user = userEvent.setup()
     await send('first', user)
     await screen.findByText('Try a light soup')
@@ -175,7 +176,7 @@ describe('ChatPage', () => {
 
   it('does nothing when the active source is clicked again', async () => {
     chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
     const user = userEvent.setup()
     await send('first', user)
     await screen.findByText('Try a light soup')
@@ -187,7 +188,7 @@ describe('ChatPage', () => {
 
   it('new chat resets the conversation and starts a new session', async () => {
     const api = chatApi()
-    render(<ChatPage />)
+    render(<ChatPage />, { wrapper: SignedIn })
     const user = userEvent.setup()
     await send('first', user)
     await screen.findByText('Try a light soup')

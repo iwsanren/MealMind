@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { SignedIn } from '../../test/auth'
 import { meal, SLOT_OPTIONS } from '../../test/fixtures'
 import { failWith, mockApi } from '../../test/mockApi'
 import { enabledButton } from '../../test/queries'
@@ -46,7 +47,7 @@ const nameField = () => screen.getByLabelText('Name')
 const createButton = () => screen.getByRole('button', { name: 'Create meal' })
 
 async function renderPage() {
-  render(<PersonalMealsPage />)
+  render(<PersonalMealsPage />, { wrapper: SignedIn })
   await screen.findByRole('heading', { name: 'My Meals' })
 }
 
@@ -69,7 +70,7 @@ describe('PersonalMealsPage: list', () => {
 
   it('shows the load error and no form', async () => {
     mockApi({ 'GET /api/v1/slot-options': failWith(500), 'GET /api/v1/meals/personal': [] })
-    render(<PersonalMealsPage />)
+    render(<PersonalMealsPage />, { wrapper: SignedIn })
 
     expect(await screen.findByText(/failed with status 500/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create meal' })).not.toBeInTheDocument()
@@ -82,7 +83,7 @@ describe('PersonalMealsPage: list', () => {
       },
       'GET /api/v1/meals/personal': [],
     })
-    render(<PersonalMealsPage />)
+    render(<PersonalMealsPage />, { wrapper: SignedIn })
 
     expect(await screen.findByText('Failed to load personal meals.')).toBeInTheDocument()
   })

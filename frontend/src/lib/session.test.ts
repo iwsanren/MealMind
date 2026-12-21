@@ -9,12 +9,12 @@ async function loadSessionModule() {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
 })
 
 describe('getOrCreateSessionId', () => {
   it('returns the cached session id without calling the API', async () => {
-    localStorage.setItem('mealmind.sessionId', 'sess_cached')
+    sessionStorage.setItem('mealmind.sessionId', 'sess_cached')
     const api = mockApi({})
     const { getOrCreateSessionId } = await loadSessionModule()
 
@@ -28,7 +28,7 @@ describe('getOrCreateSessionId', () => {
 
     await expect(getOrCreateSessionId()).resolves.toBe('sess_new')
 
-    expect(localStorage.getItem('mealmind.sessionId')).toBe('sess_new')
+    expect(sessionStorage.getItem('mealmind.sessionId')).toBe('sess_new')
     expect(api.callsTo('POST /api/v1/sessions')).toHaveLength(1)
   })
 
@@ -50,20 +50,20 @@ describe('getOrCreateSessionId', () => {
     const { getOrCreateSessionId } = await loadSessionModule()
 
     await expect(getOrCreateSessionId()).rejects.toThrow('failed with status 500')
-    expect(localStorage.getItem('mealmind.sessionId')).toBeNull()
+    expect(sessionStorage.getItem('mealmind.sessionId')).toBeNull()
 
     await expect(getOrCreateSessionId()).resolves.toBe('sess_retry')
     expect(api.callsTo('POST /api/v1/sessions')).toHaveLength(2)
   })
 
-  it('forgets the cached session when the user id changes', async () => {
-    localStorage.setItem('mealmind.sessionId', 'sess_old')
+  it('forgets the cached session when the user signs out', async () => {
+    sessionStorage.setItem('mealmind.sessionId', 'sess_old')
     const { getOrCreateSessionId } = await loadSessionModule()
-    const { setUserId } = await import('./apiClient')
+    const { endSession } = await import('./apiClient')
 
-    setUserId('2')
+    endSession()
 
-    expect(localStorage.getItem('mealmind.sessionId')).toBeNull()
+    expect(sessionStorage.getItem('mealmind.sessionId')).toBeNull()
     mockApi({ 'POST /api/v1/sessions': { sessionId: 'sess_for_user_2' } })
     await expect(getOrCreateSessionId()).resolves.toBe('sess_for_user_2')
   })

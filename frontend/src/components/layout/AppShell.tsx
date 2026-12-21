@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { UserIdField } from './UserIdField'
+import { AccountMenu } from './AccountMenu'
 
 const NAV_ITEMS = [
   { label: 'Home', to: '/' },
@@ -44,7 +44,7 @@ export function AppShell() {
           ))}
         </nav>
 
-        <UserIdField />
+        <AccountMenu />
       </header>
 
       <main>

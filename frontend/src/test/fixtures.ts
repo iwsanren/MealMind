@@ -1,3 +1,4 @@
+import type { CurrentUser } from '../types/auth'
 import type {
   CaseDetail,
   CasePage,
@@ -186,3 +187,5 @@ export function caseDetail(overrides: Partial<CaseDetail> = {}): CaseDetail {
     ...overrides,
   }
 }
+
+export const TEST_USER: CurrentUser = { id: 7, email: 'ann@example.com' }

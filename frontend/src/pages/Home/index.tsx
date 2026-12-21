@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getPersonalMeals, getPublicMeals } from '../../api/meals'
+import { useAuth } from '../../auth/authContext'
 import { buttonClassName } from '../../components/buttonClassName'
-import { useUserId } from '../../lib/useUserId'
+import { useFetched } from '../../lib/useFetched'
+import type { MealResponse } from '../../types/meal'
 
 interface StatCardProps {
   label: string
@@ -13,7 +14,7 @@ function StatCard({ label, value }: StatCardProps) {
   return (
     <div className="flex flex-col gap-1 rounded border border-border bg-surface p-4">
       <span className="text-[13px] text-text-secondary">{label}</span>
-      <span className="text-[24px] font-semibold">{value}</span>
+      <span className="break-words text-[24px] font-semibold">{value}</span>
     </div>
   )
 }
@@ -37,24 +38,16 @@ function FeatureCard({ title, description, to, cta }: FeatureCardProps) {
   )
 }
 
+/** A dash while loading, without a login, or when the count could not be loaded. */
+function countOf(meals: MealResponse[] | null): string {
+  return meals === null ? '—' : String(meals.length)
+}
+
 export function HomePage() {
-  const userId = useUserId()
-  const [personalCount, setPersonalCount] = useState<number | null>(null)
-  const [publicCount, setPublicCount] = useState<number | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    Promise.allSettled([getPersonalMeals(), getPublicMeals()]).then(([personal, publicMeals]) => {
-      if (cancelled) return
-      setPersonalCount(personal.status === 'fulfilled' ? personal.value.length : null)
-      setPublicCount(publicMeals.status === 'fulfilled' ? publicMeals.value.length : null)
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [userId])
+  const { user } = useAuth()
+  // Personal meals need a login, so without one the request is not even sent.
+  const personal = useFetched(user ? getPersonalMeals : null)
+  const publicMeals = useFetched(getPublicMeals)
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-10">
@@ -84,9 +77,9 @@ export function HomePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Personal meals" value={personalCount === null ? '—' : String(personalCount)} />
-        <StatCard label="Public meals" value={publicCount === null ? '—' : String(publicCount)} />
-        <StatCard label="Signed in as" value={userId} />
+        <StatCard label="Personal meals" value={countOf(personal.data)} />
+        <StatCard label="Public meals" value={countOf(publicMeals.data)} />
+        <StatCard label="Signed in as" value={user?.email ?? 'Not signed in'} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
