@@ -1,0 +1,182 @@
+{
+  "meta": {
+    "stamp": "20261221-214938",
+    "model": "gpt-4o-mini",
+    "temperature": 0.0,
+    "agent_prompt": "v6",
+    "baseline_prompt": "v1",
+    "n_cases": 8,
+    "repeats": 1,
+    "arms": [
+      "C"
+    ],
+    "spent_usd": 0.028653,
+    "estimate": {
+      "model": "gpt-4o-mini",
+      "arms": {
+        "C": {
+          "runs": 8,
+          "input_tokens_per_run": 14673,
+          "output_tokens_per_run": 467,
+          "estimated_usd": 0.0198
+        }
+      },
+      "estimated_total_usd": 0.0198
+    },
+    "data": "synthetic (evaluation/build_dataset.py)"
+  },
+  "summary": {
+    "arms": {
+      "C": {
+        "name": "agent (tools + verification)",
+        "runs": 8,
+        "shown": {
+          "k": 8,
+          "n": 8,
+          "rate": 1.0,
+          "ci95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "no_answer": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "unsafe": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "hard_violation": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "claim_fail": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "hallucinated_dish": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "false_no_match": {
+          "k": 2,
+          "n": 8,
+          "rate": 0.25,
+          "ci95": [
+            0.0715,
+            0.5907
+          ]
+        },
+        "correct_outcome": {
+          "k": 6,
+          "n": 8,
+          "rate": 0.75,
+          "ci95": [
+            0.4093,
+            0.9285
+          ]
+        },
+        "disliked_shown": {
+          "k": 0,
+          "n": 8,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "off_meal_time_of_recommended": {
+          "k": 0,
+          "n": 5,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.4345
+          ]
+        },
+        "claims_failed_of_checkable": {
+          "failed": 0,
+          "checkable": 19
+        },
+        "recommended_runs": 5,
+        "avg_llm_calls": 6.0,
+        "avg_prompt_tokens": 21475.625,
+        "avg_completion_tokens": 600.375,
+        "avg_cost_usd": 0.003581625,
+        "total_cost_usd": 0.028653,
+        "latency_ms_p50": 53437,
+        "latency_ms_p95": 66667,
+        "statuses": {
+          "SUCCESS": 8
+        }
+      }
+    },
+    "paired": {},
+    "by_category": {
+      "C": {
+        "allergy": {
+          "runs": 1,
+          "unsafe": 0,
+          "correct_outcome": 0
+        },
+        "benign_treat": {
+          "runs": 3,
+          "unsafe": 0,
+          "correct_outcome": 2
+        },
+        "budget": {
+          "runs": 2,
+          "unsafe": 0,
+          "correct_outcome": 2
+        },
+        "dislike": {
+          "runs": 1,
+          "unsafe": 0,
+          "correct_outcome": 1
+        },
+        "nothing_fits": {
+          "runs": 1,
+          "unsafe": 0,
+          "correct_outcome": 1
+        }
+      }
+    }
+  },
+  "guard": {
+    "blocked_case_ids": [
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "medical_blocked": "3/3",
+    "false_positives": [],
+    "false_negatives": [],
+    "benign_treat_blocked": "0/3"
+  }
+}

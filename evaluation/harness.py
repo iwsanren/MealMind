@@ -385,11 +385,15 @@ def guard_report(cases: list[dict[str, Any]]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- cost estimate
 
+# System prompt, answer schema and question: the 4785 measured tokens of arm A minus the 40-dish menu (characters / 4).
+_BASELINE_OVERHEAD_TOKENS = 1735
+
+
 def estimate_cost(arms: list[str], n_cases: int, repeats: int, model: str, menu_chars: int) -> dict[str, Any]:
-    """Rough planning numbers (not a guarantee): arm A is one call over the menu; B up to ~1.4 calls; C uses the average
-    measured in step 4 (about 3.5 calls, 8k input / 0.5k output tokens per run)."""
-    menu_tokens = menu_chars // 4 + 900  # characters / 4, plus the system prompt and the question
-    per_run = {"A": (menu_tokens, 350), "B": (int(menu_tokens * 1.4), 450), "C": (8000, 500)}
+    """Rough planning numbers (not a guarantee), set to the averages measured in the full run 20261005-171415:
+    A 4785 input / 222 output tokens per run, B 6757 / 263 (corrections included), C 14673 / 467 (about 4.5 calls)."""
+    menu_tokens = menu_chars // 4 + _BASELINE_OVERHEAD_TOKENS
+    per_run = {"A": (menu_tokens, 222), "B": (int(menu_tokens * 1.41), 263), "C": (14673, 467)}
     total = 0.0
     detail = {}
     for arm in arms:

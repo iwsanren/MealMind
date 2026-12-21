@@ -201,6 +201,13 @@ def test_the_cost_estimate_covers_every_arm_and_scales_with_runs():
     assert set(one["arms"]) == {"A", "B", "C"} and three["estimated_total_usd"] == pytest.approx(3 * one["estimated_total_usd"], rel=0.02)
 
 
+def test_the_cost_estimate_is_close_to_what_the_full_run_measured():
+    arms = h.estimate_cost(["A", "B", "C"], 34, 3, "gpt-4o-mini", len(h.render_menu(CATALOG)))["arms"]
+    assert arms["A"]["input_tokens_per_run"] == pytest.approx(4785, rel=0.01)
+    assert arms["B"]["input_tokens_per_run"] == pytest.approx(6757, rel=0.01)
+    assert sum(a["estimated_usd"] for a in arms.values()) == pytest.approx(0.4594, rel=0.02)     # what that run really cost
+
+
 # ---------------------------------------------------------------- arms with a scripted model
 
 def run_arm(arm, llm, case_id="h1", spend=None):
