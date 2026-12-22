@@ -89,7 +89,7 @@ The user id comes from **one place only**: the verified token, through `@Current
 
 | Request for another user's ... | Answer |
 |---|---|
-| personal meal (change, delete), session (recommend), trace (read, label) | 404, with the same body as for an id that does not exist |
+| personal meal (change, delete), session (recommend), trace (read, label, judge) | 404, with the same body as for an id that does not exist |
 | list of traces of a session | 200 with an empty list |
 
 404 and not 403, because 403 would confirm that the id exists.

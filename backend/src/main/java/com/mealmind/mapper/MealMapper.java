@@ -4,6 +4,7 @@ import com.mealmind.entity.MealItemRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -23,6 +24,9 @@ public interface MealMapper {
 
     /** Public meals plus this user's own personal meals; ids that match neither are simply absent. */
     List<MealItemRow> findAccessibleByIds(@Param("ids") List<Long> ids, @Param("userId") Long userId);
+
+    /** When a meal of this library was last added or changed; null for an empty library. A delete leaves no mark. */
+    LocalDateTime findLastChange(@Param("personal") boolean personal, @Param("userId") Long userId);
 
     int countPersonalMeals(@Param("userId") Long userId);                  // wired now, used by Orchestrator later
 

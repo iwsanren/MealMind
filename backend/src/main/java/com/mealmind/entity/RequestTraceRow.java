@@ -5,8 +5,8 @@ import java.time.LocalDateTime;
 /**
  * Flat persistence row for diet_request_trace. Written wholesale by insert()
  * (a placeholder until Part 2's TraceScope produces real trace_json), and
- * partially by updateLabel() - which only touches the expected/labeled/
- * label_note columns, leaving the rest of a passed-in row unused.
+ * partially by updateLabel() and updateVerdict() - which only touch the label
+ * columns, leaving the rest of a passed-in row unused.
  */
 public class RequestTraceRow {
     private Long id;
@@ -23,6 +23,10 @@ public class RequestTraceRow {
     private String expectedIntent;
     private String expectedSlots;
     private String expectedClarifyAction;
+    private String verdict;
+    private String failureReasons;   // JSON array text
+    private String trueConstraints;  // JSON object text; NULL = not confirmed by a person
+    private String expectedOutcome;
     private Long labeledBy;
     private LocalDateTime labeledAt;
     private String labelNote;
@@ -137,6 +141,38 @@ public class RequestTraceRow {
 
     public void setExpectedClarifyAction(String expectedClarifyAction) {
         this.expectedClarifyAction = expectedClarifyAction;
+    }
+
+    public String getVerdict() {
+        return verdict;
+    }
+
+    public void setVerdict(String verdict) {
+        this.verdict = verdict;
+    }
+
+    public String getFailureReasons() {
+        return failureReasons;
+    }
+
+    public void setFailureReasons(String failureReasons) {
+        this.failureReasons = failureReasons;
+    }
+
+    public String getTrueConstraints() {
+        return trueConstraints;
+    }
+
+    public void setTrueConstraints(String trueConstraints) {
+        this.trueConstraints = trueConstraints;
+    }
+
+    public String getExpectedOutcome() {
+        return expectedOutcome;
+    }
+
+    public void setExpectedOutcome(String expectedOutcome) {
+        this.expectedOutcome = expectedOutcome;
     }
 
     public Long getLabeledBy() {

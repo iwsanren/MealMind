@@ -21,7 +21,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 - ✅ Tool-calling agent in a Python service (`ai-service`): hand-written loop and an equivalent LangGraph loop, strict structured output, enforced verification, pause-and-ask with a SQLite checkpointer (in the chat behind its own switch)
 - ✅ Every agent run stored as a trace and viewable in the Trace page
 - ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results
-- ✅ Multi-turn session state, Like/Dislike feedback, request traces with manual labeling
+- ✅ Multi-turn session state, Like/Dislike feedback, request traces that can be labeled and exported as evaluation cases ([docs/trace-labels.md](docs/trace-labels.md))
 - ✅ Flyway-managed schema — data persists across backend restarts
 - ✅ Quality gates on every pull request in CI: coverage thresholds, static analysis and lint for the backend, ai-service and frontend; CI never calls the real OpenAI API — see [`docs/quality-gates.md`](docs/quality-gates.md)
 
@@ -182,7 +182,9 @@ POST /api/v1/feedback                              # Record a Like/Dislike react
 GET /api/v1/debug/traces/{traceId}                 # Fetch one request trace
 GET /api/v1/debug/sessions/{sessionId}/traces      # All traces for a session
 GET /api/v1/debug/traces?startAt=&endAt=           # Traces in a time range, optionally unlabeled-only
-PUT /api/v1/debug/traces/{traceId}/label           # Attach a human-labeled "expected answer"
+PUT /api/v1/debug/traces/{traceId}/verdict         # Judge an agent run: GOOD, BAD or UNSAFE, and what the user really asked for
+GET /api/v1/debug/traces/export?sourceMode=PUBLIC  # Labeled runs and their menu, as input for evaluation/run_eval.py
+PUT /api/v1/debug/traces/{traceId}/label           # The older label, no longer used by the page
 
 # Evaluations (read-only)
 GET /api/v1/evaluations                            # Available runs
@@ -387,5 +389,5 @@ MealMind/
 
 - Reduce the withheld answers caused by misused allergen claims, check the result on cases the fix was not designed from, then repeat the evaluation.
 - Move the rate limits to a shared store and add a daily spending cap.
-- Score labeled real traces through the same Evaluations page and API shape.
+- Collect enough labeled real runs for an evaluation of their own; the export and the reader exist.
 - Better slot extraction and a less blunt safety gate.

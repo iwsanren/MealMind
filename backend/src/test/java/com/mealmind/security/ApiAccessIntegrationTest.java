@@ -152,7 +152,8 @@ class ApiAccessIntegrationTest {
         }
 
         assertThat(open).containsExactlyInAnyOrderElementsOf(PUBLIC);
-        assertThat(closed).hasSize(13); // the 11 that used to read the header, /auth/me and /recommend/resume
+        // the 11 that used to read the header, /auth/me, /recommend/resume, /traces/{traceId}/verdict and /traces/export
+        assertThat(closed).hasSize(15);
     }
 
     @Test

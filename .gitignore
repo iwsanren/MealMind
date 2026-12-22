@@ -15,3 +15,6 @@ notes/
 # Claude Code project memory (personal, not committed)
 CLAUDE.md
 CLAUDE.local.md
+
+# Labeled real runs exported from the Trace page, and evaluation results made from them: private messages
+evaluation/real/

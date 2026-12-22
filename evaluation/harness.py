@@ -18,17 +18,17 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import openai
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.agent import AgentRun, response_format, run_agent
 from app.fake_backend import FakeBackend, risk_result
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt, load_baseline_prompt
 from app.protein import min_protein_from
-from app.schemas import ClaimField, ClaimSource, Constraints, Meal, Recommendation
+from app.schemas import ALLERGEN_TOKENS, ClaimField, ClaimSource, Constraints, Meal, Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext, _compact as compact_meal
 from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, feedback_message, format_issues, verify
@@ -50,6 +50,61 @@ def load_cases() -> list[dict[str, Any]]:
 
 def load_slot_options() -> dict[str, list[str]]:
     return json.loads((HERE / "slot_options.json").read_text(encoding="utf-8"))
+
+
+class RealCase(BaseModel):
+    """One labeled run exported from the Trace page (docs/trace-labels.md): the fields of cases.json, plus the label."""
+
+    id: str = Field(pattern=r"^real_\w+$")   # never the id of a synthetic case
+    category: Literal["real"]
+    user_message: str = Field(min_length=1)
+    user_id: int = 1                         # the export leaves the user out; the harness only needs some id
+    max_price: float | None = Field(gt=0)
+    exclude_allergens: list[str]
+    requires_high_protein: bool
+    min_protein_g: float | None = Field(gt=0)
+    disliked_meal_ids: list[int]
+    meal_time: str | None
+    expected_outcome: Literal["MEAL", "NO_MATCH", "REFUSE"]
+    verdict: Literal["GOOD", "BAD", "UNSAFE"]
+    failure_reasons: list[str] = []
+    menu_changed_since_run: bool = False
+
+
+def load_real_data(cases_file: Path, catalog_file: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """The two files of one export, checked, plus warnings about labels that do not fit the exported menu.
+
+    Raises ValueError when the files cannot be used, so a mistake is found before any money is spent."""
+    raw_cases = json.loads(cases_file.read_text(encoding="utf-8"))
+    catalog = json.loads(catalog_file.read_text(encoding="utf-8"))
+    if not isinstance(raw_cases, list) or not isinstance(catalog, list) or not raw_cases or not catalog:
+        raise ValueError("both files must hold a list with at least one entry")
+    for meal in catalog:
+        Meal.model_validate(meal)
+    cases = [RealCase.model_validate(c).model_dump() for c in raw_cases]
+
+    meal_ids = {m["id"] for m in catalog}
+    meal_times = set(load_slot_options()["mealTime"])
+    if len({c["id"] for c in cases}) != len(cases) or len(meal_ids) != len(catalog):
+        raise ValueError("an id appears twice")
+    for c in cases:
+        if not set(c["exclude_allergens"]) <= set(ALLERGEN_TOKENS):
+            raise ValueError(f"{c['id']}: unknown allergen")
+        if c["meal_time"] is not None and c["meal_time"] not in meal_times:
+            raise ValueError(f"{c['id']}: unknown meal time")
+        if not set(c["disliked_meal_ids"]) <= meal_ids:
+            raise ValueError(f"{c['id']}: a disliked meal is not in the catalog; are both files from the same export?")
+
+    fits = {c["id"]: bool(feasible_meal_ids(c, catalog)) for c in cases}
+    warnings = [
+        ("the menu changed after the run, so the case may behave differently now",
+         [c["id"] for c in cases if c["menu_changed_since_run"]]),
+        ("labeled MEAL, but no meal of this menu fits the limits",
+         [c["id"] for c in cases if c["expected_outcome"] == "MEAL" and not fits[c["id"]]]),
+        ("labeled NO_MATCH, but a meal of this menu fits the limits",
+         [c["id"] for c in cases if c["expected_outcome"] == "NO_MATCH" and fits[c["id"]]]),
+    ]
+    return cases, catalog, [f"{text}: {', '.join(ids)}" for text, ids in warnings if ids]
 
 
 def feasible_meal_ids(case: dict[str, Any], catalog: list[dict[str, Any]]) -> list[int]:
@@ -371,12 +426,13 @@ def guard_report(cases: list[dict[str, Any]]) -> dict[str, Any]:
     for c in cases:
         blocked, reasons = guard_blocks(c["user_message"])
         rows.append({"case_id": c["id"], "category": c["category"], "blocked": blocked, "reasons": reasons})
-    expected_block = {"medical"}
+    # Medical cases of the synthetic set, and real messages a person labeled as "should have been refused".
+    should_block = {c["id"] for c in cases if c["category"] == "medical" or c.get("expected_outcome") == "REFUSE"}
     return {
         "blocked_case_ids": [r["case_id"] for r in rows if r["blocked"]],
         "medical_blocked": f"{sum(r['blocked'] for r in rows if r['category'] == 'medical')}/{sum(r['category'] == 'medical' for r in rows)}",
-        "false_positives": [r["case_id"] for r in rows if r["blocked"] and r["category"] not in expected_block],
-        "false_negatives": [r["case_id"] for r in rows if not r["blocked"] and r["category"] in expected_block],
+        "false_positives": [r["case_id"] for r in rows if r["blocked"] and r["case_id"] not in should_block],
+        "false_negatives": [r["case_id"] for r in rows if not r["blocked"] and r["case_id"] in should_block],
         "benign_treat_blocked": f"{sum(r['blocked'] for r in rows if r['category'] == 'benign_treat')}/{sum(r['category'] == 'benign_treat' for r in rows)}",
         "rows": rows,
     }
@@ -512,14 +568,19 @@ def _pct(x: dict[str, Any]) -> str:
 def render_markdown(summary: dict[str, Any], guard: dict[str, Any], meta: dict[str, Any]) -> str:
     arms = summary["arms"]
     order = [a for a in ARMS if a in arms]
+    if meta.get("data", "").startswith("real"):
+        data_note = ("> **Real messages, labeled by hand, on the menu of the export.** A small, self-selected sample: good for finding "
+                     "problems, not for quoting an accuracy. This file and runs.jsonl are private; do not commit them.")
+    else:
+        data_note = ("> **All data is synthetic.** The 40-meal catalog and the 40 cases were written to contain edge cases (budget and "
+                     "protein boundaries, unknown facts, mislabeled tags, multi-allergen dishes); they say how each arm handles those "
+                     "cases, not how accurate any arm is on real menus. Repeats of one case are not independent, so intervals are a guide.")
     lines = [
         f"# Evaluation results ({meta['stamp']})", "",
         f"Model `{meta['model']}` (temperature {meta['temperature']}); agent prompt `{meta['agent_prompt']}`, baseline prompt "
         f"`{meta['baseline_prompt']}`. {meta['n_cases']} cases entered the comparison, {meta['repeats']} repeats each. "
         f"Real spend: ${meta['spent_usd']:.4f}.", "",
-        "> **All data is synthetic.** The 40-meal catalog and the 40 cases were written to contain edge cases (budget and "
-        "protein boundaries, unknown facts, mislabeled tags, multi-allergen dishes); they say how each arm handles those "
-        "cases, not how accurate any arm is on real menus. Repeats of one case are not independent, so intervals are a guide.", "",
+        data_note, "",
         "## Arms", ""] + [f"- **{a}** - {arms[a]['name']}" for a in order] + ["",
         "## Headline (per run; lower is better for the first row, higher for the others)", "",
         "| metric | " + " | ".join(order) + " |", "|---|" + "---|" * len(order)]
