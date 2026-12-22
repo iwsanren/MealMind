@@ -31,7 +31,7 @@ from app.protein import min_protein_from
 from app.schemas import ClaimField, ClaimSource, Constraints, Meal, Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext, _compact as compact_meal
-from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, format_issues, verify
+from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, feedback_message, format_issues, verify
 
 HERE = Path(__file__).resolve().parent
 ARMS = ("A", "B", "C")
@@ -181,7 +181,7 @@ def baseline_user_message(case: dict[str, Any], catalog: list[dict[str, Any]], m
     return f"MENU (every meal you may recommend; null means UNKNOWN):\n{menu_json}\n\n{feedback}\n\nUSER MESSAGE:\n{case['user_message']}"
 
 
-async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, str]:
+async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, list[dict[str, Any]]]:
     """Verification with the case's TRUE budget, allergens and protein need, plus the same risk check the agent uses."""
     report = verify(rec, pool, true_constraints(case), known_sources)
     payload = report.to_dict()
@@ -190,7 +190,7 @@ async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend
     if risk["blocked"]:
         ok = False
         issues.append({"code": "RISK_BLOCKED", "severity": "FAIL", "claim_index": None, "message": "; ".join(risk["reasons"])})
-    return ok, format_issues(issues, rec)   # the same wording the agent gets
+    return ok, issues
 
 
 async def run_baseline_arm(arm: str, client: Any, case: dict[str, Any], catalog: list[dict[str, Any]], menu_json: str, *,
@@ -242,17 +242,16 @@ async def run_baseline_arm(arm: str, client: Any, case: dict[str, Any], catalog:
         if not verify_on:
             status = "SUCCESS"
             return result()
-        ok, issue_text = await _verify_oracle(rec, case, pool, known_sources, backend)
+        ok, issues = await _verify_oracle(rec, case, pool, known_sources, backend)
         if ok:
             status = "SUCCESS"
             return result()
         if verify_retries >= max_verify_retries:
-            status, error = "UNVERIFIED", f"still failed verification: {issue_text}"
+            status, error = "UNVERIFIED", f"still failed verification: {format_issues(issues, rec)}"
             return result()
         verify_retries += 1
         messages += [{"role": "assistant", "content": raw},
-                     {"role": "user", "content": f"Verification failed: {issue_text}. Fix these problems, choose another meal, "
-                                                 "or answer with meal_id null, and reply with ONLY the JSON object."}]
+                     {"role": "user", "content": feedback_message(issues, rec)}]   # the same wording the agent gets
 
 
 async def run_agent_arm(client: Any, case: dict[str, Any], catalog: list[dict[str, Any]], slot_options: dict[str, list[str]],

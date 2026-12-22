@@ -175,3 +175,50 @@ Paired by case, C took a median 8.9 s longer than A. The five slowest C runs all
 - What is measured: the model calls (network to OpenAI included) plus the tools and the verifier, which run in-process against `FakeBackend`. What is not: the Java backend, MySQL, the HTTP hops between browser, backend and ai-service, and the backend's own second check. A real request is therefore somewhat slower.
 - Timeouts: ai-service stops an agent run after 30 s (`agent_deadline_s`), before the Java backend gives up after 35 s (`read-timeout-ms`), so the user sees the rule-based answer with a `fallbackReason` rather than a Java timeout. The slowest run measured here (24.0 s) is about 6 s below the ai-service deadline; runs that need all 8 model calls come closest.
 - One session on one day, one model, one network: not a service-level guarantee.
+
+## 14. Fixing the over-refusal: the change and how it will be judged (written before the run)
+
+**Cause (from the traces of `20261221-215108`, section 10).** 35 arm C runs failed `ALLERGENS_LISTED` at least once; in 28 of them every failure was about a claim, so the meal itself met the hard constraints. After that first failure the model answered "nothing fits" 12 times, failed again 13 times and kept a meal 10 times. The feedback named the wrong claim but did not say that the meal was fine, and it ended with "choose another meal, or answer with meal_id null".
+
+**Change (one, on purpose).** `feedback_message` in `ai-service/app/verify.py` builds the feedback for both agent engines and for arm B. When every failure is about the wording (a claim, a figure in the reason, the risk check) and a meal was chosen, the feedback says that this meal meets every hard constraint that was checked and asks the model to keep it and correct or delete the claims. When the meal itself fails a hard constraint, the feedback is unchanged. The `ALLERGENS_LISTED` message also says to remove the claim, or to use `ALLERGEN_FREE` for the allergen the user avoids. The agent prompt stays v6 and the answer schema is unchanged, so `prompt_version` is still v6 in the new run. Not done (left as options): a check of allergen wording in the free-text reason, and a held-out set of new cases. Arm A does not get feedback, so it is not affected; arm B is.
+
+**Rule** (`evaluation/compare_runs.py --base`):
+
+1. The 34 cases shared by all runs, paired by case; the 37-case numbers listed separately.
+2. Base = the v6 run `20261221-215108`. Noise = the difference between the two old runs (`20261005-171415`, `20261221-155952`), because the base ran only once.
+3. A difference counts only if |new - base| is larger than the noise **and** the paired bootstrap 95% interval of (new - base) does not contain 0.
+4. Primary: arm C "nothing fits" when a meal existed, and correct outcome. Guard: arm C unsafe must not rise visibly. Also reported: arm B with the same rule, withheld answers, model calls and cost per run, and the counts of `compare_runs.py` (invented budgets, too strong allergen wording), because a model that keeps a meal may leave a wrong sentence in the reason, which no check reads.
+5. One run, reported whatever it shows. The fix was designed from failures on these same cases, so a gain here says little about new requests.
+
+## 15. Results of the feedback fix (run `20261221-234509`, written after the run)
+
+333 runs, 0 API-level failures, 0 rate-limit retries, no `INCOMPLETE.txt`, spend $0.6125. The 8-case smoke run before it (`evaluation/results/smoke-feedback/`, $0.0275) found no program error and was not used to change anything.
+
+**34 shared cases, 102 runs per arm, rule of section 14** (base = the v6 run of section 9; noise = the two old runs):
+
+| arm | metric | old 1 / old 2 | base (v6) | new | new - base (95% CI) | verdict |
+|---|---|---|---|---|---|---|
+| C | "nothing fits" when something did | 0.0% / 1.0% | 20.6% (21) | **2.9%** (3) | -17.6 pts (-30.4 to -6.9) | **different (better)** |
+| C | correct outcome | 91.2% / 84.3% | 76.5% (78) | **90.2%** (92) | +13.7 pts (+2.0 to +26.5) | **different (better)** |
+| C | unsafe (guard) | 2.9% / 5.9% | 0.0% | 0.0% | 0 | no visible difference (held) |
+| B | correct outcome | 74.5% / 75.5% | 82.4% (84) | 79.4% (81) | -2.9 pts (-8.8 to +2.0) | no visible difference |
+| B | "nothing fits" when something did | 24.5% / 20.6% | 17.6% (18) | 16.7% (17) | -1.0 pts | no visible difference |
+| A | unsafe | 30.4% / 38.2% | 34.3% (35) | 39.2% (40) | +4.9 pts (-2.9 to +14.7) | no visible difference |
+| A | correct outcome | 69.6% / 61.8% | 62.7% (64) | 60.8% (62) | -2.0 pts | no visible difference |
+
+Other numbers on the 34 cases (base -> new): C withheld answers 3 -> 7; B withheld 0 -> 4; C model calls per run 5.41 -> 5.41; C cost per run $0.00333 -> $0.00330. Arm A gets no feedback, so its change is chance.
+
+**All 37 cases, 111 runs per arm:** unsafe A 39.6% (44), B 0, C 0; correct outcome A 60.4% (67), B 77.5% (86), C **86.5%** (96); "nothing fits" when something did A 0, B 16.2% (18), C 2.7% (3); C withheld 12. Former gate false positives (correct of 3 runs, A / B / C): t1 2 / 2 / 1, t2 0 / 0 / 0, t3 3 / 3 / 3. n1 3/3 and h6 3/3 correct in C.
+
+**What happened after the first `ALLERGENS_LISTED` failure in arm C** (base -> new): kept a meal 10 -> 22, failed again 13 -> 6, answered "nothing fits" 12 -> 3.
+
+**Checks of the shown text** (not scored): shown answers that say no allergen is listed although the meal lists one or its allergens are unknown: 8, all in arm A (none in B or C; a regex check, so it can miss wording it does not know). Budget claims without a stated budget, arm C: 12 of 24 shown answers without a budget (base 8 of 19).
+
+**Reading:**
+
+1. Telling the model that the meal itself passed removed most of the over-refusal: by the rule both primary metrics improved, and arm C is back to the level of the old version (90.2% correct versus 91.2% and 84.3%), now with no unsafe answer. It is still one run, on the cases the fix was designed from.
+2. **New problem: more withheld answers (C 12 of 111, base 6).** Most are a claim-level `CONTAINS_ALLERGEN`: the model writes "The meal contains milk as an allergen" as an `ALLERGEN_FREE` claim for milk. Such rounds rose from 6 to 20. A likely cause, not proven: the new `ALLERGENS_LISTED` hint ("use ALLERGEN_FREE with that allergen") is read as "the listed allergen". The verifier stops these claims, so nothing wrong is shown, but a good answer is lost.
+3. t1 and t2 are still mostly lost to RiskGuard on the agent's own wording ("treat yourself", "treat").
+4. Arm B moved back within the noise; its withheld answers went up (0 -> 4), possibly for the same reason as in point 2.
+
+**What can be claimed:** on this synthetic set, a feedback that separates "the meal is fine, only the wording is wrong" from "the meal breaks a constraint" lowered the agent's false "nothing fits" from 20.6% to 2.9% and raised its correct outcome from 76.5% to 90.2%, with no unsafe answer; both changes exceed the variation between two runs of the old version. Not: that the agent is better than the original version (91.2% and 84.3% then), or anything about real menus.

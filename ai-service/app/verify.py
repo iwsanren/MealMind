@@ -21,6 +21,11 @@ _TOLERANCE = 0.05  # numeric claims may differ by rounding noise only
 
 _MAX_QUOTED_CLAIM_CHARS = 160
 
+# Codes that check_hard_constraints (or the pool lookup) reports about the meal itself, with no claim_index. Every other
+# FAIL is about the wording: a claim, a figure in the reason, or the risk check on the reason.
+_MEAL_CODES = frozenset({"MEAL_NOT_RETRIEVED", "PRICE_UNKNOWN", "OVER_BUDGET", "ALLERGENS_UNKNOWN", "CONTAINS_ALLERGEN",
+                         "PROTEIN_UNKNOWN", "PROTEIN_TOO_LOW"})
+
 
 class Severity(str, Enum):
     FAIL = "FAIL"                  # the draft is wrong or violates a hard constraint
@@ -69,6 +74,20 @@ def format_issues(issues: list[dict[str, Any]], recommendation: Recommendation) 
             where = f'claim {index + 1} of {len(claims)} ("{text}"): '
         lines.append(f"[{issue['severity']}] {issue['code']}: {where}{issue['message']}")
     return "; ".join(lines)
+
+
+def feedback_message(issues: list[dict[str, Any]], recommendation: Recommendation) -> str:
+    """What the model is told after a failed check. When only the wording failed, it is told that the meal itself passed:
+    without that, a model with a wrong claim about a good meal tends to drop the meal and answer "nothing fits"."""
+    problems = format_issues(issues, recommendation)
+    failing = [i for i in issues if i["severity"] == Severity.FAIL.value]
+    meal_failed = any(i.get("claim_index") is None and i["code"] in _MEAL_CODES for i in failing)
+    if recommendation.meal_id is not None and failing and not meal_failed:
+        return (f"Verification failed: {problems}. The meal you chose (meal_id {recommendation.meal_id}) meets every hard "
+                "constraint that was checked; only the wording is wrong. Keep this meal: correct or delete the claims "
+                "listed above, change the matching words in reason, and reply with ONLY the JSON object.")
+    return (f"Verification failed: {problems}. Fix these problems, choose another meal, or answer with meal_id null, "
+            "and reply with ONLY the JSON object.")
 
 
 def check_hard_constraints(meal: Meal, constraints: Constraints) -> list[Issue]:
@@ -154,7 +173,8 @@ def _check_candidate_claim(index: int, claim, meal: Meal, constraints: Constrain
                           f"allergen information for '{meal.name}' is unknown, which is not the same as none listed", index)]
         if meal.allergens:
             return [Issue("ALLERGENS_LISTED", Severity.FAIL,
-                          f"'{meal.name}' lists {', '.join(sorted(meal.allergens))}", index)]
+                          f"'{meal.name}' lists {', '.join(sorted(meal.allergens))}; remove this claim, and to say that "
+                          "the meal is free of an allergen the user must avoid, use ALLERGEN_FREE with that allergen", index)]
         return []
 
     if f is ClaimField.HIGH_PROTEIN:

@@ -25,7 +25,7 @@ from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, ToolOutcome
-from app.verify import format_issues
+from app.verify import feedback_message, format_issues
 
 
 class Status(str, Enum):
@@ -264,8 +264,7 @@ async def run_agent(
             return finish(Status.UNVERIFIED, round_no, recommendation)
         verify_retries += 1
         messages += [{"role": "assistant", "content": content},
-                     {"role": "user", "content": f"Verification failed: {problems}. Fix these problems, choose "
-                                                 "another meal, or answer with meal_id null, and reply with ONLY the JSON object."}]
+                     {"role": "user", "content": feedback_message(report["issues"], recommendation)}]
 
     state["error"] = f"no final answer within {max_rounds} model calls"
     return finish(Status.MAX_ROUNDS, max_rounds)

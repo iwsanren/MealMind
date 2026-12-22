@@ -405,3 +405,23 @@ def test_the_default_prompt_explains_the_new_claim_and_the_old_version_is_kept()
     assert current == "v6"
     assert "NO_LISTED_ALLERGENS" in load_agent_prompt(current) and "only if the user stated a budget" in load_agent_prompt(current)
     assert "NO_LISTED_ALLERGENS" not in load_agent_prompt("v5")       # a version used in a real run is never edited
+
+
+def test_a_wrong_allergen_claim_about_a_good_meal_is_sent_back_with_keep_this_meal(backend):
+    wrong = recommendation(extra_claims=[_claim("NO_LISTED_ALLERGENS", "No allergens are listed.")], reason="A good fit.")
+    llm = FakeLLM(tool_reply(SEARCH_OK), final_reply(wrong), final_reply(recommendation(reason="A good fit.")))
+    result = go(llm, backend)
+
+    feedback = llm.calls[2]["messages"][-1]["content"]
+    assert "ALLERGENS_LISTED" in feedback and "(meal_id 1) meets every hard constraint" in feedback
+    assert "meal_id null" not in feedback
+    assert result.status is Status.SUCCESS and result.recommendation.meal_id == 1
+
+
+def test_a_meal_that_breaks_a_hard_constraint_still_gets_the_choose_another_meal_feedback(backend):
+    # Both meals are retrieved by the open search; the second search sets the budget that Shrimp Pasta (14) breaks.
+    over = recommendation(meal_id=2, price="14", reason="A good fit.")
+    llm = FakeLLM(tool_reply(("search_meals", {}), ("search_meals", {"max_price": 13})), final_reply(over), final_reply(NO_MATCH))
+    go(llm, backend)
+    feedback = llm.calls[2]["messages"][-1]["content"]
+    assert "OVER_BUDGET" in feedback and "choose another meal, or answer with meal_id null" in feedback

@@ -43,3 +43,11 @@ def test_the_wording_counts_find_invented_budgets_and_too_strong_allergen_promis
         row("none", "NO_LISTED_ALLERGENS", "None of the 9 allergens we track is listed."),
         row("none", "ALLERGEN_FREE", "The meal is allergen-free.", shown=False)], cases)
     assert counts == {"shown": 7, "no_budget_shown": 6, "invented_budget": 1, "too_strong_allergen_wording": 2}
+
+
+def test_against_a_base_run_the_old_runs_only_supply_the_noise():
+    from evaluation.compare_runs import compare_to_base
+    better = compare_to_base(rates(1), rates(2), rates(6), rates(1))       # noise 1 case, 5 cases better than the base
+    assert better["visible"] and better["base"] == 0.3 and better["interval"][1] < 0
+    within = compare_to_base(rates(1), rates(4), rates(6), rates(4))       # 2 cases better, but the noise is 3 cases
+    assert not within["visible"]

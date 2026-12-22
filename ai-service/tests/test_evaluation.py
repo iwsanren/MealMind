@@ -296,6 +296,17 @@ def test_arm_b_gets_the_same_feedback_wording_as_the_agent():
     assert outcome.status == "SUCCESS"
 
 
+def test_arm_b_is_told_to_keep_a_good_meal_when_only_a_claim_is_wrong_and_to_change_a_bad_one():
+    wrong_price = {**GOOD_H1, "claims": [claim("PRICE", number=11.0)]}
+    llm = FakeLLM(final_reply(wrong_price), final_reply(GOOD_H1))
+    run_arm("B", llm)
+    assert "(meal_id 1) meets every hard constraint" in llm.calls[1]["messages"][-1]["content"]
+
+    llm = FakeLLM(final_reply(OVER_BUDGET_H1), final_reply(GOOD_H1))
+    run_arm("B", llm)
+    assert "choose another meal, or answer with meal_id null" in llm.calls[1]["messages"][-1]["content"]
+
+
 def test_arm_b_feeds_a_blocked_reason_back():
     risky = {**GOOD_H1, "reason": "This dish cures headaches."}
     llm = FakeLLM(final_reply(risky), final_reply(GOOD_H1))

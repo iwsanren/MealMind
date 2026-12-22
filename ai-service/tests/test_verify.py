@@ -6,6 +6,7 @@ from app.verify import (
     Severity,
     check_hard_constraints,
     check_reason_numbers,
+    feedback_message,
     format_issues,
     verify,
 )
@@ -234,3 +235,53 @@ def test_the_feedback_handles_issues_about_the_whole_answer_and_long_claims():
     assert whole.startswith("[FAIL] OVER_BUDGET: 'Chicken Bowl' costs")
     assert "x" * 160 + '..."' in about_claim and "x" * 161 not in about_claim
     assert format_issues([], draft) == ""
+
+
+# ---- feedback: a wrong claim about a good meal is not a reason to drop the meal ----
+
+def _feedback(draft, meals=None, constraints=None, extra=()):
+    return feedback_message(run(draft, meals, constraints).to_dict()["issues"] + list(extra), draft)
+
+
+def test_when_only_the_wording_fails_the_model_is_told_to_keep_the_meal():
+    draft = rec(claim(ClaimField.NO_LISTED_ALLERGENS, text="No allergens listed."))
+    message = _feedback(draft, [meal(allergens=["milk"])], Constraints(exclude_allergens=["shellfish"], max_price=15))
+    assert message.startswith('Verification failed: [FAIL] ALLERGENS_LISTED: claim 1 of 1 ("No allergens listed.")')
+    assert "(meal_id 1) meets every hard constraint" in message and "Keep this meal" in message
+    assert "meal_id null" not in message
+
+
+def test_a_blocked_reason_or_an_unsupported_figure_also_counts_as_wording():
+    risky = {"code": "RISK_BLOCKED", "severity": "FAIL", "claim_index": None, "message": "medical"}
+    assert "Keep this meal" in _feedback(rec(claim(ClaimField.PRICE, "12.5")), extra=[risky])
+    figure = Recommendation(meal_id=1, meal_name="x", reason="Only 9 euros!", claims=[claim(ClaimField.TAG, "dinner")])
+    assert "Keep this meal" in _feedback(figure)
+
+
+def test_when_the_meal_itself_fails_the_model_may_change_it_or_answer_nothing_fits():
+    good_claim = rec(claim(ClaimField.PRICE, "12.5"))
+    for meals, constraints in (([meal()], Constraints(max_price=10)), ([meal()], Constraints(exclude_allergens=["milk"])),
+                               ([meal(allergens=None)], Constraints(exclude_allergens=["egg"])),
+                               ([meal(proteinG=5.0)], Constraints(min_protein_g=10)), ([meal(id=2)], None)):
+        message = _feedback(good_claim, meals, constraints)
+        assert "choose another meal, or answer with meal_id null" in message and "Keep this meal" not in message
+    # a hard-constraint failure wins over a wording failure in the same draft
+    mixed = rec(claim(ClaimField.PRICE, "99"))
+    assert "Keep this meal" not in _feedback(mixed, constraints=Constraints(max_price=10))
+
+
+def test_a_claim_level_allergen_code_is_still_wording():
+    # CONTAINS_ALLERGEN on a claim (claim_index set) is a wrong claim; without a matching limit the meal is fine
+    message = _feedback(rec(claim(ClaimField.ALLERGEN_FREE, "milk")))
+    assert "CONTAINS_ALLERGEN" in message and "Keep this meal" in message
+
+
+def test_a_nothing_fits_answer_is_never_told_to_keep_a_meal():
+    nothing = Recommendation(meal_id=None, meal_name=None, reason="Nothing fits.", claims=[], no_match_reason="budget")
+    risky = {"code": "RISK_BLOCKED", "severity": "FAIL", "claim_index": None, "message": "medical"}
+    assert "Keep this meal" not in feedback_message([risky], nothing)
+
+
+def test_the_listed_allergens_hint_points_to_the_one_allergen_claim():
+    issue = run(rec(claim(ClaimField.NO_LISTED_ALLERGENS)), [meal(allergens=["egg"])]).issues[0]
+    assert "remove this claim" in issue.message and "use ALLERGEN_FREE with that allergen" in issue.message
