@@ -78,6 +78,55 @@ class MealSearchSqlIntegrationTest {
                 .doesNotContain("pricey-shellfish", "cheap-shellfish", "unknown-allergens");
     }
 
+    private List<BigDecimal> higherBudgets(String mealTime, String maxPrice, String ceiling, List<String> allergens,
+                                           List<Long> excludeIds) {
+        return mealService.suggestHigherBudgets(SourceMode.PERSONAL, user, List.of(mealTime), new BigDecimal(maxPrice),
+                new BigDecimal(ceiling), allergens, excludeIds);
+    }
+
+    private static BigDecimal[] amounts(int... values) {
+        return java.util.Arrays.stream(values).mapToObj(BigDecimal::valueOf).toArray(BigDecimal[]::new);
+    }
+
+    @Test
+    void suggestedBudgetsAreTheCheapestAmountsAboveTheCurrentOne() {
+        assertThat(higherBudgets("Lunch", "3", "1000", List.of(), List.of()))
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(7, 8, 9));
+        // strictly above: raising 8 to 8 would change nothing
+        assertThat(higherBudgets("Lunch", "8.00", "1000", List.of(), List.of()))
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(9, 15, 22));
+    }
+
+    @Test
+    void suggestedBudgetsAreRoundedUpSoThatTheMealReallyFits() {
+        create("ten-something", "10.20", List.of());
+        create("almost-eleven", "10.80", List.of());
+        assertThat(higherBudgets("Lunch", "9", "14", List.of(), List.of()))
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(11));
+    }
+
+    @Test
+    void suggestedBudgetsRespectAllergensMealTimeTheCeilingAndMealsToSkip() {
+        assertThat(higherBudgets("Lunch", "3", "1000", List.of("shellfish"), List.of()))     // 7: allergens unknown
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(8, 15));
+        assertThat(higherBudgets("Lunch", "9", "20", List.of(), List.of()))
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(15));
+        assertThat(higherBudgets("Dinner", "3", "1000", List.of(), List.of())).isEmpty();
+        long cheapest = mealService.findPersonalMeals(user).stream()
+                .filter(m -> m.name().equals("unknown-allergens")).findFirst().orElseThrow().id();
+        assertThat(higherBudgets("Lunch", "3", "1000", List.of(), List.of(cheapest)))
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(amounts(8, 9, 15));
+    }
+
+    @Test
+    void suggestedBudgetsForThePublicLibraryIgnorePersonalMeals() {
+        List<BigDecimal> found = mealService.suggestHigherBudgets(SourceMode.PUBLIC, user, List.of(),
+                new BigDecimal("0.01"), new BigDecimal("1000"), List.of(), List.of());
+        create("nearly-free", "0.50", List.of());
+        assertThat(mealService.suggestHigherBudgets(SourceMode.PUBLIC, user, List.of(), new BigDecimal("0.01"),
+                new BigDecimal("1000"), List.of(), List.of())).isEqualTo(found);
+    }
+
     @Test
     void constraintsCombine() {
         assertThat(search(new BigDecimal("15.00"), List.of("shellfish")))

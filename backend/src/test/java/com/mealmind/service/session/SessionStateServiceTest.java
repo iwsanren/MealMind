@@ -6,10 +6,12 @@ import com.mealmind.enums.SessionPhase;
 import com.mealmind.enums.SourceMode;
 import com.mealmind.exception.MealException;
 import com.mealmind.mapper.SessionMapper;
+import com.mealmind.model.PendingQuestion;
 import com.mealmind.model.SessionState;
 import com.mealmind.model.SlotBundle;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -92,7 +94,7 @@ class SessionStateServiceTest {
                 List.of("Balanced"), List.of("Western"), List.of("Savory"), List.of("Quick"));
         SessionState updated = new SessionState(
                 created.sessionId(), created.userId(), SessionPhase.RECOMMEND,
-                created.sourceMode(), updatedSlots, List.of(101L, 102L));
+                created.sourceMode(), updatedSlots, List.of(101L, 102L), null);
 
         sessionStateService.save(updated);
         SessionState reloaded = sessionStateService.loadOrCreate(created.sessionId(), 7L, SourceMode.PUBLIC);
@@ -227,7 +229,7 @@ class SessionStateServiceTest {
     void aStateWithoutSourceModeOrRecommendationsIsStoredWithoutFailing() {
         SessionState created = sessionStateService.create(1L, SourceMode.PUBLIC);
         SessionState bare = new SessionState(created.sessionId(), 1L, SessionPhase.START, null,
-                SlotBundle.empty(), null);
+                SlotBundle.empty(), null, null);
 
         sessionStateService.save(bare);
 
@@ -235,5 +237,43 @@ class SessionStateServiceTest {
         SessionState reloaded = sessionStateService.loadOrCreate(created.sessionId(), 1L, SourceMode.PERSONAL);
         assertThat(reloaded.sourceMode()).isEqualTo(SourceMode.PERSONAL);   // nothing saved -> request mode
         assertThat(reloaded.lastRecommendations()).isEmpty();
+    }
+
+    @Test
+    void theAgentsQuestionIsStoredWithTheSessionAndReadBack() {
+        SessionState created = sessionStateService.create(1L, SourceMode.PUBLIC);
+        PendingQuestion question = new PendingQuestion("run_1", new BigDecimal("3.50"), List.of("milk"), true, true);
+
+        sessionStateService.save(new SessionState(created.sessionId(), 1L, SessionPhase.CLARIFY, SourceMode.PUBLIC,
+                SlotBundle.empty(), List.of(), question));
+
+        PendingQuestion reloaded = sessionStateService.find(created.sessionId(), 1L).question();
+        assertThat(reloaded.threadId()).isEqualTo("run_1");
+        assertThat(reloaded.maxPrice()).isEqualByComparingTo("3.50");
+        assertThat(reloaded.excludeAllergens()).containsExactly("milk");
+        assertThat(reloaded.unresolvedAllergy()).isTrue();
+        assertThat(reloaded.open()).isTrue();
+    }
+
+    @Test
+    void withoutAQuestionTheStoredJsonIsTheSameAsBefore() {
+        SessionState created = sessionStateService.create(1L, SourceMode.PUBLIC);
+
+        assertThat(created.question()).isNull();
+        assertThat(sessionMapper.rows.get(created.sessionId()).getSlots()).endsWith("\"_meta\":{\"sourceMode\":\"PUBLIC\"}}");
+        assertThat(sessionStateService.find(created.sessionId(), 1L).question()).isNull();
+    }
+
+    @Test
+    void anUnreadableQuestionCountsAsNone() {
+        SessionState created = sessionStateService.create(1L, SourceMode.PUBLIC);
+        SessionRow row = sessionMapper.findById(created.sessionId(), 1L);
+        row.setSlots("{\"_meta\":{\"sourceMode\":\"PUBLIC\",\"question\":{\"threadId\":[1],\"maxPrice\":\"a lot\"}}}");
+        sessionMapper.seed(row);
+
+        SessionState reloaded = sessionStateService.find(created.sessionId(), 1L);
+
+        assertThat(reloaded.question()).isNull();
+        assertThat(reloaded.sourceMode()).isEqualTo(SourceMode.PUBLIC);
     }
 }

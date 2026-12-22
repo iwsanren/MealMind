@@ -24,6 +24,7 @@ public class MealService {
     private final JsonService jsonService;
     // Max rows pulled from DB in one recall; ranking later trims to a top-N.
     private static final int SEARCH_LIMIT = 50;
+    private static final int SUGGESTED_BUDGETS = 3;
 
     public MealService(MealMapper mealMapper, JsonService jsonService) {
         this.mealMapper = mealMapper;
@@ -45,6 +46,18 @@ public class MealService {
             return List.of();
         }
         return mealMapper.findAccessibleByIds(ids, userId).stream().map(this::toMealItem).toList();
+    }
+
+    /**
+     * Amounts to offer when nothing fits maxPrice: each one makes at least one more meal affordable that this user may
+     * see, suits the meal time and respects the allergen limits. excludeIds are meals the agent will skip anyway.
+     */
+    public List<BigDecimal> suggestHigherBudgets(SourceMode sourceMode, Long userId, List<String> mealTime,
+                                                 BigDecimal maxPrice, BigDecimal ceiling,
+                                                 List<String> excludeAllergens, List<Long> excludeIds) {
+        return mealMapper.findHigherBudgets(sourceMode == SourceMode.PERSONAL, userId,
+                jsonService.toJsonArray(mealTime), jsonService.toJsonArray(excludeAllergens), excludeIds,
+                maxPrice, ceiling, SUGGESTED_BUDGETS);
     }
 
     // ---- writes (PERSONAL only) ----

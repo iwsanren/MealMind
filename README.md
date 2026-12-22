@@ -18,7 +18,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 - ✅ Hard constraints (budget, allergens) applied in SQL; a meal with an unknown price or unknown allergens never satisfies a constraint that is set
 - ✅ Rule-based slot merging, clarify-need detection and health-risk keyword guarding — pure logic, unit-tested, no LLM required
 - ✅ Chat backed by `POST /api/v1/sessions/{id}/recommend`: AI agent behind a feature flag, automatic fallback to the rule-based recommender
-- ✅ Tool-calling agent in a Python service (`ai-service`): hand-written loop and an equivalent LangGraph loop, strict structured output, enforced verification, pause-and-ask with a SQLite checkpointer
+- ✅ Tool-calling agent in a Python service (`ai-service`): hand-written loop and an equivalent LangGraph loop, strict structured output, enforced verification, pause-and-ask with a SQLite checkpointer (in the chat behind its own switch)
 - ✅ Every agent run stored as a trace and viewable in the Trace page
 - ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results
 - ✅ Multi-turn session state, Like/Dislike feedback, request traces with manual labeling
@@ -111,7 +111,7 @@ message ─▶ Spring Boot ──▶ safety gate (medical topics) ──▶ ai-s
 - **Backend double-checks.** The Java side loads the chosen meal itself (it must be visible to that user) and re-checks it against the budget and allergens it reads from the user's message, failing closed on unknown facts.
 - **Fallback with a reason.** Timeouts, connection errors, HTTP errors, unreadable or unverified answers all fall back to rules; the response carries `fallbackReason`.
 - **Bounded.** Round limit, duplicate-call guard, per-request deadline and spend cap ($0.05) in ai-service; connect/read timeouts in the backend.
-- **Two interchangeable loops.** `AGENT_ENGINE=handwritten` (default) or `langgraph`, covered by the same scenario tests. Only the LangGraph one supports pause-and-ask: when no meal fits the budget, a run can pause, ask whether to raise it, and resume after a restart (`POST /v1/recommend` with `allow_questions`, then `POST /v1/recommend/{thread_id}/resume`). Allergen limits are never offered for relaxing. The chat does not use this yet.
+- **Two interchangeable loops.** `AGENT_ENGINE=handwritten` (default) or `langgraph`, covered by the same scenario tests. Only the LangGraph one supports pause-and-ask: when no meal fits the budget, a run can pause, ask whether to raise it, and resume after a restart (`POST /v1/recommend` with `allow_questions`, then `POST /v1/recommend/{thread_id}/resume`). Allergen limits are never offered for relaxing. The chat shows the question as a card when `MEALMIND_AGENT_ALLOW_QUESTIONS` is on (default: off); questions nobody answers are cleaned up and stored as `ABANDONED` traces. Details: [`docs/pause-questions.md`](docs/pause-questions.md).
 
 ## Evaluation
 
@@ -175,6 +175,7 @@ DELETE /api/v1/meals/personal/{mealId}   # Delete a personal meal
 GET  /api/v1/slot-options                          # The canonical tag dictionary for all 7 dimensions
 POST /api/v1/sessions                              # Start a conversation session (?sourceMode=PUBLIC|PERSONAL)
 POST /api/v1/sessions/{sessionId}/recommend        # One chat turn: {"message": "..."}; ?mode=rules skips the agent
+POST /api/v1/sessions/{sessionId}/recommend/resume # Answer the agent's budget question: {"threadId", "decision", "maxPrice", "note"}
 POST /api/v1/feedback                              # Record a Like/Dislike reaction to a recommended meal
 
 # Trace (debug)
@@ -289,6 +290,7 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 | `MEALMIND_AI_SERVICE_TOKEN` | none, required with the agent | What the backend sends to ai-service |
 | `MEALMIND_RECOMMEND_RATE_PER_MINUTE` / `MEALMIND_RECOMMEND_RATE_BURST` | `10` / `5` | Recommendations per user: per minute, and at once |
 | `MEALMIND_AGENT_ENABLED` | `false` | Let the chat call the AI agent; any failure falls back to rules |
+| `MEALMIND_AGENT_ALLOW_QUESTIONS` | `false` | Let the agent ask whether the budget may be raised (needs `AGENT_ENGINE=langgraph`) |
 | `MEALMIND_AGENT_BASE_URL` | `http://localhost:8000` | Where ai-service is |
 | `MEALMIND_AGENT_CONNECT_TIMEOUT_MS` / `_READ_TIMEOUT_MS` | `2000` / `35000` | Timeouts of the call to ai-service |
 | `MEALMIND_EVALUATION_RESULTS_DIR` / `_CASES_FILE` | `../evaluation/results`, `../evaluation/cases.json` | Files the Evaluations page reads (read-only) |
@@ -308,6 +310,7 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 | `AGENT_MAX_ROUNDS` | `8` | Model calls per run |
 | `AGENT_DEADLINE_S` / `AGENT_REQUEST_CAP_USD` | `30` / `0.05` | Wall-clock limit and spend cap of one request |
 | `AGENT_CHECKPOINT_DB` | `ai-service/data/checkpoints.sqlite` | Where paused runs are saved |
+| `AGENT_PAUSE_TTL_MINUTES` / `AGENT_PAUSE_SWEEP_MINUTES` | `1440` / `10` | How long a question may stay unanswered, and how often saved runs are cleaned up |
 | `INTERNAL_API_BASE_URL` | `http://localhost:8080` | Backend's internal API (Compose sets the service name) |
 
 **Frontend:** `VITE_API_PROXY_TARGET` — backend origin the dev server proxies `/api` to (set by Docker Compose).
@@ -377,13 +380,12 @@ MealMind/
 - The evaluation uses synthetic data, and the current version ran once (see [Evaluation](#evaluation)). The agent sometimes misuses an allergen claim ("contains milk" filed as "free of milk"); the verifier stops it, but the answer is then withheld.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and blocks when unsure, so some harmless messages are still stopped (for example "a cured ham sandwich" or "I'm starving").
 - Rate limits are kept in memory (one instance of each service), there is no daily spending cap, and login attempts are not limited (see [`docs/security.md`](docs/security.md)).
-- Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
+- Pause-and-ask is off by default, asks only about the budget, and assumes one ai-service process; reloading the chat page loses an open question.
 - Latency was measured once, sequentially, without the Java backend or MySQL: p50 3.7 s for a single call and 12.4 s for the agent, p95 5.2 s and 21.5 s, slowest agent run 24.0 s against a 30 s deadline (60 runs each; [`docs/eval-notes.md`](docs/eval-notes.md) section 13).
 
 **Next steps**
 
 - Reduce the withheld answers caused by misused allergen claims, check the result on cases the fix was not designed from, then repeat the evaluation.
-- Connect pause-and-ask to the Java chat flow and the chat page.
 - Move the rate limits to a shared store and add a daily spending cap.
 - Score labeled real traces through the same Evaluations page and API shape.
 - Better slot extraction and a less blunt safety gate.

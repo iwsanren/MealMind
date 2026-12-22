@@ -1,14 +1,18 @@
+import asyncio
 import logging
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from datetime import timedelta
+from typing import Any
 
 import openai
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from openai import AsyncOpenAI
 
 from app import llm
-from app.agent_graph import RunFinished, RunNotFound
+from app.agent_graph import RunBusy, RunFinished, RunNotFound
 from app.auth import check_service_tokens, require_service_token
 from app.backend import BackendClient
+from app.cleanup import sweep, sweep_forever
 from app.config import Settings, get_settings
 from app.nutrition import NutritionReference
 from app.rate_limit import limit_rate
@@ -19,8 +23,19 @@ logger = logging.getLogger("ai-service")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    check_service_tokens(get_settings())
+    settings = get_settings()
+    check_service_tokens(settings)
+    app.state.checkpointer_lock = asyncio.Lock()     # a new one per start: a lock belongs to one event loop
+    # Only the LangGraph engine saves runs. In the background, so that a slow backend cannot delay the start.
+    cleaner = None
+    if settings.agent_engine == "langgraph":
+        cleaner = asyncio.create_task(sweep_forever(lambda: clean_up(app, settings),
+                                                    timedelta(minutes=settings.agent_pause_sweep_minutes)))
     yield
+    if cleaner is not None:       # first, because it uses the connections that are closed below
+        cleaner.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleaner
     # One shared client per process (connection pool), closed on shutdown instead of leaked per request.
     client = getattr(app.state, "llm_client", None)
     if client is not None:
@@ -50,12 +65,16 @@ def get_client(request: Request, settings: Settings = Depends(get_settings)) -> 
     return client
 
 
-def get_backend(request: Request, settings: Settings = Depends(get_settings)) -> BackendClient:
-    backend = getattr(request.app.state, "backend_client", None)
+def shared_backend(app: FastAPI, settings: Settings) -> BackendClient:
+    backend = getattr(app.state, "backend_client", None)
     if backend is None:
         backend = BackendClient.from_settings(settings)
-        request.app.state.backend_client = backend
+        app.state.backend_client = backend
     return backend
+
+
+def get_backend(request: Request, settings: Settings = Depends(get_settings)) -> BackendClient:
+    return shared_backend(request.app, settings)
 
 
 def get_nutrition(request: Request, settings: Settings = Depends(get_settings)) -> NutritionReference:
@@ -66,17 +85,25 @@ def get_nutrition(request: Request, settings: Settings = Depends(get_settings)) 
     return nutrition
 
 
-async def get_checkpointer(request: Request, settings: Settings = Depends(get_settings)):
+async def shared_checkpointer(app: FastAPI, settings: Settings) -> Any:
     """The SQLite store for paused runs, opened on first use and closed at shutdown."""
-    saver = getattr(request.app.state, "checkpointer", None)
-    if saver is None:
-        from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-        settings.agent_checkpoint_db.parent.mkdir(parents=True, exist_ok=True)
-        stack = AsyncExitStack()
-        saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(settings.agent_checkpoint_db)))
-        request.app.state.checkpointer_stack = stack
-        request.app.state.checkpointer = saver
-    return saver
+    async with app.state.checkpointer_lock:     # the clean-up and a request may both be the first user
+        saver = getattr(app.state, "checkpointer", None)
+        if saver is None:
+            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+            settings.agent_checkpoint_db.parent.mkdir(parents=True, exist_ok=True)
+            stack = AsyncExitStack()
+            saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(settings.agent_checkpoint_db)))
+            app.state.checkpointer_stack = stack
+            app.state.checkpointer = saver
+        return saver
+
+
+async def clean_up(app: FastAPI, settings: Settings) -> None:
+    """One sweep over the saved runs. No file yet means nothing was ever saved, and a sweep must not create one."""
+    if settings.agent_checkpoint_db.exists():
+        await sweep(await shared_checkpointer(app, settings), shared_backend(app, settings),
+                    ttl=timedelta(minutes=settings.agent_pause_ttl_minutes))
 
 
 @app.get("/health")
@@ -119,7 +146,7 @@ async def recommend(
     if body.allow_questions:
         if settings.agent_engine != "langgraph":
             raise HTTPException(status_code=400, detail="allow_questions needs AGENT_ENGINE=langgraph")
-        checkpointer = await get_checkpointer(request, settings)
+        checkpointer = await shared_checkpointer(request.app, settings)
     return await run_recommendation(body, client=client, backend=backend, nutrition=nutrition, settings=settings,
                                     checkpointer=checkpointer)
 
@@ -135,10 +162,10 @@ async def resume(
     settings: Settings = Depends(get_settings),
 ) -> RecommendResponse:
     """Continue a paused run with the person's answer. 404: no paused run with this id for this user. 409: it already
-    finished. 422: the answer cannot be right (e.g. a lower budget). The saved run survives a restart of this service."""
+    finished, or another request is answering it at this moment. 422: the answer cannot be right (e.g. a lower budget). The saved run survives a restart of this service."""
     if settings.agent_engine != "langgraph":
         raise HTTPException(status_code=400, detail="resume needs AGENT_ENGINE=langgraph")
-    checkpointer = await get_checkpointer(request, settings)
+    checkpointer = await shared_checkpointer(request.app, settings)
     try:
         return await resume_recommendation(thread_id, body, client=client, backend=backend, nutrition=nutrition,
                                            settings=settings, checkpointer=checkpointer)
@@ -146,6 +173,8 @@ async def resume(
         raise HTTPException(status_code=404, detail="no paused run with this id") from None
     except RunFinished:
         raise HTTPException(status_code=409, detail="this run has already finished") from None
+    except RunBusy:
+        raise HTTPException(status_code=409, detail="this run is being answered right now") from None
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 

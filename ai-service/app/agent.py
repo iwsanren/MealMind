@@ -35,6 +35,7 @@ class Status(str, Enum):
     MAX_ROUNDS = "MAX_ROUNDS"      # ran out of model calls
     ERROR = "ERROR"                # the LLM call itself failed (network, auth, budget cap, ...)
     NEEDS_INPUT = "NEEDS_INPUT"    # paused: the run is waiting for the user to answer a question (LangGraph engine only)
+    ABANDONED = "ABANDONED"        # paused and never answered; only in the trace, written by app/cleanup.py
 
 
 @dataclass

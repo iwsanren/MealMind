@@ -54,3 +54,6 @@ mealmind:
     base-url: ${MEALMIND_AGENT_BASE_URL:http://localhost:8000}
     connect-timeout-ms: ${MEALMIND_AGENT_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${MEALMIND_AGENT_READ_TIMEOUT_MS:35000}
+    # Let the agent ask whether the budget may be raised (docs/pause-questions.md). ai-service must run with
+    # AGENT_ENGINE=langgraph; otherwise every agent call fails and the rules answer.
+    allow-questions: ${MEALMIND_AGENT_ALLOW_QUESTIONS:false}

@@ -6,6 +6,9 @@ import com.mealmind.dto.meal.MealRequest;
 import com.mealmind.entity.RequestTraceRow;
 import com.mealmind.enums.SourceMode;
 import com.mealmind.model.MealItem;
+import com.mealmind.model.PendingQuestion;
+import com.mealmind.model.SessionState;
+import com.mealmind.model.SlotBundle;
 import com.mealmind.service.feedback.FeedbackService;
 import com.mealmind.service.meal.MealService;
 import com.mealmind.service.session.SessionStateService;
@@ -29,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -148,7 +152,7 @@ class ApiAccessIntegrationTest {
         }
 
         assertThat(open).containsExactlyInAnyOrderElementsOf(PUBLIC);
-        assertThat(closed).hasSize(12); // the 11 that used to read the header, and /auth/me
+        assertThat(closed).hasSize(13); // the 11 that used to read the header, /auth/me and /recommend/resume
     }
 
     @Test
@@ -206,6 +210,23 @@ class ApiAccessIntegrationTest {
         asAnn(post(url).content(message)).andExpect(status().isNotFound());
         as(bob, post(url).content(message)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.meals[*].name", hasItem("Bob's noodles")));
+    }
+
+    @Test
+    void anotherUsersQuestionCannotBeAnsweredAndLooksLikeAMissingOne() throws Exception {
+        String url = "/api/v1/sessions/" + bobsSession + "/recommend/resume";
+        String answer = "{\"threadId\":\"run_it_1\",\"decision\":\"raise_budget\",\"maxPrice\":9,\"userId\":" + bob + "}";
+        SessionState session = sessionStateService.find(bobsSession, bob);
+        sessionStateService.save(new SessionState(bobsSession, bob, session.phase(), session.sourceMode(),
+                new SlotBundle(List.of("Lunch"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()),
+                List.of(), new PendingQuestion("run_it_1", new BigDecimal("3"), List.of(), false, true)));
+
+        asAnn(post(url).content(answer)).andExpect(status().isNotFound());
+        assertThat(sessionStateService.find(bobsSession, bob).question().open()).isTrue();
+
+        as(bob, post(url).content(answer.replace("run_it_1", "run_it_2"))).andExpect(status().isNotFound());
+        as(bob, post(url).content(answer)).andExpect(status().isOk());
+        as(bob, post(url).content(answer)).andExpect(status().isConflict());
     }
 
     @Test

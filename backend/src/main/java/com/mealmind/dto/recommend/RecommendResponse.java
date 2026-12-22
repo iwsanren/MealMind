@@ -13,7 +13,10 @@ import java.util.List;
  *                       AGENT_DISABLED / DISABLED_BY_REQUEST are choices; AGENT_TIMEOUT, AGENT_UNREACHABLE,
  *                       AGENT_HTTP_xxx, AGENT_BAD_RESPONSE, AGENT_&lt;status&gt;, AGENT_UNKNOWN_MEAL and
  *                       AGENT_FAILED_BACKEND_CHECK are failures
- * @param traceId        id of the stored agent trace (readable at /api/v1/debug/traces/{traceId}); null for RULES
+ *                       AGENT_QUESTIONS_NOT_SUPPORTED means allow-questions is on but ai-service runs another engine
+ * @param traceId        id of the stored agent trace (readable at /api/v1/debug/traces/{traceId}); null for RULES, and
+ *                       for a question, because the trace is stored when the run ends
+ * @param question       set when the agent needs an answer before it can go on; null otherwise
  */
 public record RecommendResponse(
         String sessionId,
@@ -21,7 +24,8 @@ public record RecommendResponse(
         String fallbackReason,
         String text,
         List<MealResponse> meals,
-        String traceId
+        String traceId,
+        BudgetQuestion question
 ) {
     public enum Source {AGENT, RULES, RISK_GUARD}
 }

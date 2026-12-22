@@ -27,6 +27,18 @@ public interface MealMapper {
     int countPersonalMeals(@Param("userId") Long userId);                  // wired now, used by Orchestrator later
 
 
+    /** Whole amounts above maxPrice that make at least one more fitting meal affordable, lowest first. */
+    List<BigDecimal> findHigherBudgets(
+            @Param("personal") boolean personal,
+            @Param("userId") Long userId,
+            @Param("mealTimeJson") String mealTimeJson,
+            @Param("excludeAllergensJson") String excludeAllergensJson,
+            @Param("excludeIds") List<Long> excludeIds,
+            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("ceiling") BigDecimal ceiling,
+            @Param("limit") int limit
+    );
+
     // over meal_item returning up to N candidate rows for the ranking layer.
     List<MealItemRow> search(
             @Param("personal") boolean personal,          // true = PERSONAL library, false = PUBLIC

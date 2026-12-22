@@ -1,7 +1,14 @@
 import { useState } from 'react'
-import { createSession, recommend } from '../../api/session'
+import {
+  answerQuestion,
+  createSession,
+  recommend,
+  type BudgetAnswer,
+  type RecommendResponse,
+} from '../../api/session'
 import { Button } from '../../components/Button'
 import { ApiError } from '../../lib/apiClient'
+import { formatMoney } from '../../lib/formatMoney'
 import { ChatMessage, type ChatMessageData } from './ChatMessage'
 import { QuickReplies } from './QuickReplies'
 
@@ -18,10 +25,24 @@ function greeting(sourceMode: SourceMode): ChatMessageData {
   }
 }
 
-/** A limit is no fault: say how long to wait, in the backend's words, and not "failed with status 429". */
+/** The question of the agent that can still be answered. A chat has at most one. */
+interface OpenQuestion {
+  messageId: string
+  sessionId: string
+}
+
+/** Statuses that say something the user can act on, in the backend's words (a limit, an expired question). */
+const EXPLAINED = [404, 409, 429]
+
 function errorText(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Failed to send message.'
-  return (err.status === 429 && err.detail) || err.message
+  return (EXPLAINED.includes(err.status) && err.detail) || err.message
+}
+
+/** What the answer looks like as a chat line of the user. */
+function answerText({ decision, maxPrice, note }: BudgetAnswer): string {
+  const text = decision === 'raise_budget' ? `Raise my budget to ${formatMoney(maxPrice)}.` : 'Keep my budget.'
+  return note ? `${text} ${note}` : text
 }
 
 export function ChatPage() {
@@ -31,6 +52,7 @@ export function ChatPage() {
   const [inputText, setInputText] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [openQuestion, setOpenQuestion] = useState<OpenQuestion | null>(null)
 
   function switchSource(next: SourceMode) {
     if (next === sourceMode) return
@@ -38,22 +60,63 @@ export function ChatPage() {
     setSessionId(null)
     setMessages([greeting(next)])
     setSendError(null)
+    setOpenQuestion(null)
   }
 
   function startNewChat() {
     setSessionId(null)
     setMessages([greeting(sourceMode)])
     setSendError(null)
+    setOpenQuestion(null)
+  }
+
+  function showUserLine(text: string) {
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text }])
+    setSending(true)
+    setSendError(null)
+  }
+
+  function showReply(reply: RecommendResponse) {
+    const messageId = crypto.randomUUID()
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: messageId,
+        role: 'assistant',
+        text: reply.text,
+        meals: reply.meals,
+        source: reply.source,
+        fallbackReason: reply.fallbackReason,
+        traceId: reply.traceId,
+        question: reply.question,
+      },
+    ])
+    // Every reply ends the previous question, except the safety reply: the backend keeps the question open then.
+    if (reply.source !== 'RISK_GUARD') {
+      setOpenQuestion(reply.question ? { messageId, sessionId: reply.sessionId } : null)
+    }
+  }
+
+  async function handleAnswer(answer: BudgetAnswer) {
+    if (!openQuestion || sending) return
+    showUserLine(answerText(answer))
+    try {
+      showReply(await answerQuestion(openQuestion.sessionId, answer))
+    } catch (err) {
+      setSendError(errorText(err))
+      // Answered elsewhere, expired or unknown: trying again cannot help. After any other error it can.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 409)) setOpenQuestion(null)
+    } finally {
+      setSending(false)
+    }
   }
 
   async function handleSend() {
     const text = inputText.trim()
     if (!text || sending) return
 
-    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text }])
+    showUserLine(text)
     setInputText('')
-    setSending(true)
-    setSendError(null)
 
     try {
       let activeSessionId = sessionId
@@ -63,19 +126,7 @@ export function ChatPage() {
         setSessionId(created.sessionId)
       }
 
-      const reply = await recommend(activeSessionId, text)
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          text: reply.text,
-          meals: reply.meals,
-          source: reply.source,
-          fallbackReason: reply.fallbackReason,
-          traceId: reply.traceId,
-        },
-      ])
+      showReply(await recommend(activeSessionId, text))
     } catch (err) {
       setSendError(errorText(err))
     } finally {
@@ -121,7 +172,13 @@ export function ChatPage() {
         <div className="flex flex-col gap-6 rounded border border-border bg-surface p-5">
           <div className="flex flex-col gap-4">
             {messages.map((message) => (
-              <ChatMessage key={message.id} message={message} sessionId={sessionId} />
+              <ChatMessage
+                key={message.id}
+                message={message}
+                sessionId={sessionId}
+                questionState={message.id !== openQuestion?.messageId ? 'closed' : sending ? 'busy' : 'open'}
+                onAnswer={handleAnswer}
+              />
             ))}
           </div>
 

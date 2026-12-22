@@ -157,4 +157,33 @@
         LIMIT #{limit}
     </select>
 
+    <!-- Suggested amounts for the budget question. Same fail-closed rules as "search": a meal with an unknown price or,
+     when allergens are excluded, unknown allergens is never a reason to suggest an amount. -->
+    <select id="findHigherBudgets" resultType="java.math.BigDecimal">
+        SELECT DISTINCT CEIL(price) AS amount
+        FROM meal_item
+        <where>
+            <choose>
+                <when test="personal">
+                    source_type = 'PERSONAL'
+                    AND owner_user_id = #{userId}
+                </when>
+                <otherwise>
+                    source_type = 'PUBLIC'
+                    AND owner_user_id IS NULL
+                </otherwise>
+            </choose>
+            AND price &gt; #{maxPrice} AND CEIL(price) &lt;= #{ceiling}
+            AND (#{mealTimeJson} = '[]' OR JSON_OVERLAPS(meal_time, #{mealTimeJson}))
+            AND (#{excludeAllergensJson} = '[]'
+                 OR (allergens IS NOT NULL AND NOT JSON_OVERLAPS(allergens, #{excludeAllergensJson})))
+            <if test="excludeIds != null and !excludeIds.isEmpty()">
+                AND id NOT IN
+                <foreach collection="excludeIds" item="mealId" open="(" separator="," close=")">#{mealId}</foreach>
+            </if>
+        </where>
+        ORDER BY amount
+        LIMIT #{limit}
+    </select>
+
 </mapper>

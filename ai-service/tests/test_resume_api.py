@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app.cleanup import claim
 from app.config import Settings, get_settings
 from app.main import app, get_backend, get_client, get_nutrition
 from tests.conftest import AUTH
@@ -100,6 +101,31 @@ def test_a_finished_run_cannot_be_resumed_again(http):
 
     response = http.post(f"/v1/recommend/{first['thread_id']}/resume", json=RAISE)
     assert response.status_code == 409
+
+
+def test_another_users_finished_run_looks_unknown_as_well(http):
+    first = pause(http)
+    script(http, final_reply(NO_MATCH))
+    http.post(f"/v1/recommend/{first['thread_id']}/resume", json={"user_id": 7, "decision": "decline"})
+
+    response = http.post(f"/v1/recommend/{first['thread_id']}/resume", json={**RAISE, "user_id": 8})
+    assert response.status_code == 404
+
+
+def test_an_answer_to_a_run_that_is_being_answered_is_a_409(http):
+    first = pause(http)
+    with claim(first["thread_id"]):
+        response = http.post(f"/v1/recommend/{first['thread_id']}/resume", json=RAISE)
+    assert response.status_code == 409 and "right now" in response.json()["detail"]
+
+
+def test_a_run_that_never_asked_anything_leaves_no_saved_run_behind(http, backend):
+    script(http, final_reply(NO_MATCH))
+    data = http.post("/v1/recommend", json=BODY).json()
+
+    assert data["status"] == "SUCCESS" and data["trace_written"] is True and len(backend.traces) == 1
+    # unknown (404), not finished (409): nothing is stored any more
+    assert http.post(f"/v1/recommend/{data['trace_id']}/resume", json=RAISE).status_code == 404
 
 
 @pytest.mark.parametrize("change,expected", [

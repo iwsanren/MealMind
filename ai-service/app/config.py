@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # same tests; the default stays the hand-written loop.
     agent_engine: Literal["handwritten", "langgraph"] = "handwritten"
     agent_checkpoint_db: Path = DEFAULT_CHECKPOINT_FILE
+    # Clean-up of saved runs (see app/cleanup.py): how long a question may stay unanswered, and how often to look.
+    agent_pause_ttl_minutes: int = Field(default=1440, ge=1)
+    agent_pause_sweep_minutes: int = Field(default=10, ge=1)
     agent_max_rounds: int = 8
     agent_max_format_retries: int = 2
     agent_max_verify_retries: int = 2
