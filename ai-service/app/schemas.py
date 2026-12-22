@@ -1,8 +1,8 @@
 """Data shapes shared by the tools, the verifier and the agent loop.
 
 Meal mirrors the Java MealResponse; Recommendation is the final answer the agent must produce.
-The Java RecommendationOutput record is the older, unstructured version of this schema and is NOT
-kept in sync: this file is the source of truth for the agent's output.
+This file is the source of truth for the agent's output: the backend reads only the fields it needs
+(AgentClient.AgentRecommendation).
 """
 
 from enum import Enum
