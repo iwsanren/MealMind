@@ -25,6 +25,7 @@ from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, ToolOutcome
+from app.verify import feedback_message, format_issues
 
 
 class Status(str, Enum):
@@ -106,19 +107,18 @@ def _loads_or_raw(text: str | None) -> Any:
         return text
 
 
-def _issue_lines(report: dict[str, Any]) -> str:
-    return "; ".join(f"[{i['severity']}] {i['code']}: {i['message']}" for i in report.get("issues", []))
-
-
 def final_event(status: Status, rounds: int, usage: Usage, tools: AgentTools, recommendation: Recommendation | None,
                 raw: str | None, error: str | None) -> dict[str, Any]:
     """The closing "snapshot" event. The data behind the answer may change in the database later, and the model cannot
     be re-run to reproduce it, so what was seen and decided is recorded here. Shared by every agent engine."""
+    constraints = tools.context.constraints().model_dump()
+    if constraints["min_protein_g"] is None:   # recorded only when asked for, so other traces keep their shape
+        del constraints["min_protein_g"]
     return {
         "type": "final", "round": rounds, "status": status.value,
         "usage": {"llm_calls": usage.llm_calls, "prompt_tokens": usage.prompt_tokens,
                   "completion_tokens": usage.completion_tokens, "cost_usd": round(usage.cost_usd, 6)},
-        "constraints": tools.context.constraints().model_dump(),
+        "constraints": constraints,
         "candidates_seen": [_snapshot(m) for m in tools.context.candidates.values()],
         "recommendation": recommendation.model_dump(mode="json") if recommendation is not None else None,
         "raw_final": (raw or "")[:MAX_RAW_FINAL_CHARS] or None,
@@ -258,13 +258,13 @@ async def run_agent(
             return finish(Status.ERROR, round_no)
         if report["ok"]:
             return finish(Status.SUCCESS, round_no, recommendation)
+        problems = format_issues(report["issues"], recommendation)
         if verify_retries >= max_verify_retries or round_no == max_rounds:
-            state["error"] = f"answer still failed verification: {_issue_lines(report)}"
+            state["error"] = f"answer still failed verification: {problems}"
             return finish(Status.UNVERIFIED, round_no, recommendation)
         verify_retries += 1
         messages += [{"role": "assistant", "content": content},
-                     {"role": "user", "content": f"Verification failed: {_issue_lines(report)}. Fix these problems, choose "
-                                                 "another meal, or answer with meal_id null, and reply with ONLY the JSON object."}]
+                     {"role": "user", "content": feedback_message(report["issues"], recommendation)}]
 
     state["error"] = f"no final answer within {max_rounds} model calls"
     return finish(Status.MAX_ROUNDS, max_rounds)

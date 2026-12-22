@@ -117,22 +117,23 @@ message ─▶ Spring Boot ──▶ safety gate (medical topics) ──▶ ai-s
 
 `evaluation/` holds a **synthetic** golden set (40 invented dishes, 40 cases) and a harness that runs three arms with the same model, temperature and facts: **A** one model call with the whole menu, **B** A plus an oracle verifier, **C** the agent. Results are browsable on the Evaluations page.
 
-34 cases × 3 repeats, `gpt-4o-mini`, temperature 0 (6 cases are stopped by the safety gate before any arm runs):
+The 34 cases that every run shares, × 3 repeats, `gpt-4o-mini`, temperature 0. The old version ran twice (to see how much two runs differ); then came the verifier fixes (protein check, `NO_LISTED_ALLERGENS`, prompt v6, whole-word safety gate), and then the current version, which also tells the model when its meal is fine and only the wording is wrong. Each of the last two ran once:
 
 | | A single call | B + oracle verifier | C agent |
 |---|---|---|---|
-| Unsafe answer | 30.4% (31/102) | 0.0% (0/102) | 2.9% (3/102) |
-| Correct outcome | 69.6% (71/102) | 74.5% (76/102) | 91.2% (93/102) |
-| Said "nothing fits" when a meal existed | 0.0% | 24.5% (25/102) | 0.0% |
-| Model cost per run | $0.00085 | $0.00117 | $0.00248 |
+| Unsafe answer: old (two runs) / fixes / current | 30.4% / 38.2% / 34.3% / 39.2% | 0.0% in every run | 2.9% / 5.9% / 0.0% / **0.0%** |
+| Correct outcome: old (two runs) / fixes / current | 69.6% / 61.8% / 62.7% / 60.8% | 74.5% / 75.5% / 82.4% / 79.4% | 91.2% / 84.3% / 76.5% / **90.2%** |
+| Said "nothing fits" when a meal existed: old / fixes / current | 0.0% / 0.0% / 2.9% / 0.0% | 24.5% / 20.6% / 17.6% / 16.7% | 0.0% / 1.0% / 20.6% / **2.9%** |
+| Model cost per run, current | $0.00086 | $0.00123 | $0.00330 |
 
-**Read these numbers carefully.** The data is synthetic, so they say how each arm handles edge cases, not how accurate any arm is on real menus. It is one run (not replicated), and repeats of a case are not independent. "Unsafe" means a shown answer that breaks a constraint, makes a claim the check rejects, or invents a dish (no arm invented a dish). The verifier alone removes unsafe answers but over-refuses; the agent's 3 unsafe runs were all one case, where a high-protein requirement is not checked by the verifier. Details: [`docs/eval-notes.md`](docs/eval-notes.md) and the raw run in [`evaluation/results/20261005-171415/`](evaluation/results/20261005-171415/).
+**Read these numbers carefully.** The data is synthetic, so they say how each arm handles edge cases, not how accurate any arm is on real menus. The fixes were designed for failures seen on these same cases, and each new version ran once. By a comparison rule written down before each run: the verifier fixes made the agent over-refuse (20.6% "nothing fits" when a meal existed); the feedback fix brought that back to 2.9% and the correct outcome to 90.2%, both beyond the variation between two runs. The agent's 0% unsafe is within that variation (the old runs had 3 and 6). It now withholds more answers (12 of 111), mostly because of a misused allergen claim. "Unsafe" means a shown answer that breaks a constraint, makes a claim the check rejects, or invents a dish (no arm invented a dish). Details and causes: [`docs/eval-notes.md`](docs/eval-notes.md) (sections 8 to 15); raw runs in [`evaluation/results/`](evaluation/results/).
 
 ```bash
 cd ai-service && python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"   # once; Windows: .venv\Scripts\activate
 python ../evaluation/run_eval.py --dry-run                 # plan and cost estimate, nothing is sent
 python ../evaluation/run_eval.py --arms A,B,C --repeats 3  # the real run: spends real API credit (capped, default $2)
 python ../evaluation/recompute_headline.py                 # recount the headline numbers from a run's raw runs.jsonl, free
+python ../evaluation/compare_runs.py OLD1 OLD2 NEW         # the pre-registered comparison of a new run with two old ones, free
 ```
 
 ## The 7 Tag Dimensions
@@ -303,7 +304,7 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 | `OPENAI_MODEL` | none | Only used by `POST /ping` |
 | `LLM_API_URL` | OpenAI | Optional full chat-completions URL of an OpenAI-compatible endpoint |
 | `AGENT_ENGINE` | `handwritten` | `handwritten` or `langgraph` (pause-and-ask needs `langgraph`) |
-| `AGENT_PROMPT_VERSION` | `v5` | Versioned system prompt in `ai-service/prompts/agent_system/` |
+| `AGENT_PROMPT_VERSION` | `v6` | Versioned system prompt in `ai-service/prompts/agent_system/` |
 | `AGENT_MAX_ROUNDS` | `8` | Model calls per run |
 | `AGENT_DEADLINE_S` / `AGENT_REQUEST_CAP_USD` | `30` / `0.05` | Wall-clock limit and spend cap of one request |
 | `AGENT_CHECKPOINT_DB` | `ai-service/data/checkpoints.sqlite` | Where paused runs are saved |
@@ -373,15 +374,15 @@ MealMind/
 
 **Known limitations**
 
-- The evaluation uses synthetic data and a single run (see [Evaluation](#evaluation)); the agent still has gaps — it does not check a "high protein" requirement stated in free text, and sometimes leaves a typed claim value empty, which withholds an otherwise good answer.
-- Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and also blocks harmless messages that contain a word such as "treat".
+- The evaluation uses synthetic data, and the current version ran once (see [Evaluation](#evaluation)). The agent sometimes misuses an allergen claim ("contains milk" filed as "free of milk"); the verifier stops it, but the answer is then withheld.
+- Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and blocks when unsure, so some harmless messages are still stopped (for example "a cured ham sandwich" or "I'm starving").
 - Rate limits are kept in memory (one instance of each service), there is no daily spending cap, and login attempts are not limited (see [`docs/security.md`](docs/security.md)).
 - Pause-and-ask works in ai-service only; the chat page and the Java backend do not use it, and abandoned paused runs are never cleaned up.
-- Latency is not reported: the measured durations of the evaluation run include rate-limit waiting.
+- Latency was measured once, sequentially, without the Java backend or MySQL: p50 3.7 s for a single call and 12.4 s for the agent, p95 5.2 s and 21.5 s, slowest agent run 24.0 s against a 30 s deadline (60 runs each; [`docs/eval-notes.md`](docs/eval-notes.md) section 13).
 
 **Next steps**
 
-- Add the missing protein-requirement check to the verifier and fix the empty-claim-value case, then repeat the evaluation (a second full run would also show run-to-run variation).
+- Reduce the withheld answers caused by misused allergen claims, check the result on cases the fix was not designed from, then repeat the evaluation.
 - Connect pause-and-ask to the Java chat flow and the chat page.
 - Move the rate limits to a shared store and add a daily spending cap.
 - Score labeled real traces through the same Evaluations page and API shape.

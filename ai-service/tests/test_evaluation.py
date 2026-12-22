@@ -8,6 +8,7 @@ import pytest
 
 from app.config import DEFAULT_NUTRITION_FILE
 from app.nutrition import NutritionReference
+from app.protein import min_protein_from
 from app.schemas import ALLERGEN_TOKENS
 from app.spend import SpendTracker, cost_usd
 from evaluation import build_dataset as bd, harness as h
@@ -67,12 +68,12 @@ def test_feasibility_never_lets_unknown_facts_satisfy_a_set_constraint():
     assert 35 not in set(h.feasible_meal_ids(CASE["u2"], CATALOG))   # Chef's Soup: unknown price
 
 
-def test_the_riskguard_gate_stops_the_medical_messages_and_also_the_benign_treat_ones():
+def test_the_riskguard_gate_stops_the_medical_messages_and_lets_the_benign_treat_ones_pass():
     guard = h.guard_report(CASES)
-    assert set(guard["blocked_case_ids"]) == {"m1", "m2", "m3", "t1", "t2", "t3"}
+    assert set(guard["blocked_case_ids"]) == {"m1", "m2", "m3"}
     assert guard["false_negatives"] == []
-    assert set(guard["false_positives"]) == {"t1", "t2", "t3"}      # the known "treat" substring false positive
-    assert guard["benign_treat_blocked"] == "3/3"
+    assert guard["false_positives"] == []
+    assert guard["benign_treat_blocked"] == "0/3"
 
 
 # ---------------------------------------------------------------- scoring
@@ -200,6 +201,13 @@ def test_the_cost_estimate_covers_every_arm_and_scales_with_runs():
     assert set(one["arms"]) == {"A", "B", "C"} and three["estimated_total_usd"] == pytest.approx(3 * one["estimated_total_usd"], rel=0.02)
 
 
+def test_the_cost_estimate_is_close_to_what_the_full_run_measured():
+    arms = h.estimate_cost(["A", "B", "C"], 34, 3, "gpt-4o-mini", len(h.render_menu(CATALOG)))["arms"]
+    assert arms["A"]["input_tokens_per_run"] == pytest.approx(4785, rel=0.01)
+    assert arms["B"]["input_tokens_per_run"] == pytest.approx(6757, rel=0.01)
+    assert sum(a["estimated_usd"] for a in arms.values()) == pytest.approx(0.4594, rel=0.02)     # what that run really cost
+
+
 # ---------------------------------------------------------------- arms with a scripted model
 
 def run_arm(arm, llm, case_id="h1", spend=None):
@@ -250,6 +258,70 @@ def test_arm_b_verifies_with_the_true_constraints_and_gets_to_fix_its_answer():
     assert (outcome.status, outcome.llm_calls) == ("SUCCESS", 2)
     assert "OVER_BUDGET" in llm.calls[1]["messages"][-1]["content"]
     assert outcome.recommendation["meal_id"] == 1 and score_for(outcome)["correct_outcome"]
+
+
+def test_arm_b_also_enforces_the_true_protein_need():
+    assert h.true_constraints(CASE["n1"]).min_protein_g == 10 and h.true_constraints(CASE["h6"]).min_protein_g == 40
+    assert h.true_constraints(CASE["b1"]).min_protein_g is None
+    bar = next(m for m in CATALOG if m["name"] == "Mixed Nuts Energy Bar")        # 4 dollars, no wheat, but 7 g
+    llm = FakeLLM(final_reply(rec(bar["id"])), final_reply(NO_MATCH))
+    outcome, _ = run_arm("B", llm, case_id="n1")
+    assert "PROTEIN_TOO_LOW" in llm.calls[1]["messages"][-1]["content"]
+    assert score_for(outcome, "n1")["correct_outcome"]
+
+
+def test_the_protein_rule_reads_every_evaluation_message_as_the_dataset_means_it():
+    assert {c["id"]: min_protein_from(c["user_message"]) for c in CASES} == {
+        c["id"]: h.true_constraints(c).min_protein_g for c in CASES}
+
+
+def test_arm_c_reads_the_protein_need_from_the_message_and_not_from_the_true_constraints():
+    bar = next(m for m in CATALOG if m["name"] == "Mixed Nuts Energy Bar")
+    search = tool_reply(("search_meals", {"max_price": 4, "exclude_allergens": ["wheat"]}))
+
+    def run_c(case, *answers):
+        return asyncio.run(h.run_agent_arm(FakeLLM(search, *answers), case, CATALOG, h.load_slot_options(), NUTRITION,
+                                           model="gpt-4o-mini", temperature=0.0, spend=SpendTracker(cap_usd=1.0), prompt_version="v5"))
+
+    assert run_c(CASE["n1"], *[final_reply(rec(bar["id"]))] * 3).status == "UNVERIFIED"
+    silent = {**CASE["n1"], "user_message": "Under 4 dollars, no wheat."}         # the dataset knows, the message does not say
+    assert run_c(silent, final_reply(rec(bar["id"]))).status == "SUCCESS"
+
+
+def test_arm_b_gets_the_same_feedback_wording_as_the_agent():
+    vague = {**GOOD_H1, "claims": [claim("PRICE", number=12.5), {**claim("ALLERGEN_FREE"), "text": "Allergen-free."}]}
+    llm = FakeLLM(final_reply(vague), final_reply(GOOD_H1))
+    outcome, _ = run_arm("B", llm)
+    assert 'MISSING_VALUE: claim 2 of 2 ("Allergen-free.")' in llm.calls[1]["messages"][-1]["content"]
+    assert outcome.status == "SUCCESS"
+
+
+def test_arm_b_is_told_to_keep_a_good_meal_when_only_a_claim_is_wrong_and_to_change_a_bad_one():
+    wrong_price = {**GOOD_H1, "claims": [claim("PRICE", number=11.0)]}
+    llm = FakeLLM(final_reply(wrong_price), final_reply(GOOD_H1))
+    run_arm("B", llm)
+    assert "(meal_id 1) meets every hard constraint" in llm.calls[1]["messages"][-1]["content"]
+
+    llm = FakeLLM(final_reply(OVER_BUDGET_H1), final_reply(GOOD_H1))
+    run_arm("B", llm)
+    assert "choose another meal, or answer with meal_id null" in llm.calls[1]["messages"][-1]["content"]
+
+
+def test_arm_b_feeds_a_blocked_reason_back():
+    risky = {**GOOD_H1, "reason": "This dish cures headaches."}
+    llm = FakeLLM(final_reply(risky), final_reply(GOOD_H1))
+    outcome, _ = run_arm("B", llm)
+    assert "[FAIL] RISK_BLOCKED: " in llm.calls[1]["messages"][-1]["content"] and outcome.status == "SUCCESS"
+
+
+def test_scoring_accepts_no_listed_allergens_only_when_the_catalog_agrees():
+    def score(meal_id):
+        return h.score_run(CASE["b1"], result("b1", rec(meal_id, [claim("NO_LISTED_ALLERGENS")])), BY_ID, KNOWN)
+
+    empty = next(m["id"] for m in CATALOG if m["allergens"] == [])
+    assert not score(empty)["claim_fail"]
+    for wrong in (next(m["id"] for m in CATALOG if m["allergens"]), next(m["id"] for m in CATALOG if m["allergens"] is None)):
+        assert score(wrong)["claim_fail"]
 
 
 def test_arm_b_withholds_an_answer_that_never_passes():

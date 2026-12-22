@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.llm import make_client
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt
+from app.protein import min_protein_from
 from app.spend import SpendTracker
 from app.tools import AgentTools, RunContext
 
@@ -38,7 +39,7 @@ async def main() -> None:
     client = make_client(settings)
     try:
         tools = AgentTools(backend, NutritionReference.from_file(settings.nutrition_reference_file),
-                           RunContext(user_id=args.user))
+                           RunContext(user_id=args.user, min_protein_g=min_protein_from(message)))
         run = await run_agent(
             client, tools, message, model=settings.agent_model, temperature=settings.agent_temperature,
             system_prompt=load_agent_prompt(settings.agent_prompt_version), prompt_version=settings.agent_prompt_version,

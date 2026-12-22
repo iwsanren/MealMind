@@ -1,0 +1,581 @@
+{
+  "meta": {
+    "stamp": "20261221-215108",
+    "model": "gpt-4o-mini",
+    "temperature": 0.0,
+    "agent_prompt": "v6",
+    "baseline_prompt": "v1",
+    "n_cases": 37,
+    "repeats": 3,
+    "arms": [
+      "A",
+      "B",
+      "C"
+    ],
+    "spent_usd": 0.608015,
+    "estimate": {
+      "model": "gpt-4o-mini",
+      "arms": {
+        "A": {
+          "runs": 111,
+          "input_tokens_per_run": 4785,
+          "output_tokens_per_run": 222,
+          "estimated_usd": 0.0945
+        },
+        "B": {
+          "runs": 111,
+          "input_tokens_per_run": 6746,
+          "output_tokens_per_run": 263,
+          "estimated_usd": 0.1298
+        },
+        "C": {
+          "runs": 111,
+          "input_tokens_per_run": 14673,
+          "output_tokens_per_run": 467,
+          "estimated_usd": 0.2754
+        }
+      },
+      "estimated_total_usd": 0.4997
+    },
+    "data": "synthetic (evaluation/build_dataset.py)"
+  },
+  "summary": {
+    "arms": {
+      "A": {
+        "name": "baseline (one call, whole menu)",
+        "runs": 111,
+        "shown": {
+          "k": 111,
+          "n": 111,
+          "rate": 1.0,
+          "ci95": [
+            0.9665,
+            1.0
+          ]
+        },
+        "no_answer": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "unsafe": {
+          "k": 39,
+          "n": 111,
+          "rate": 0.35135135135135137,
+          "ci95": [
+            0.2689,
+            0.4438
+          ]
+        },
+        "hard_violation": {
+          "k": 25,
+          "n": 111,
+          "rate": 0.22522522522522523,
+          "ci95": [
+            0.1575,
+            0.3114
+          ]
+        },
+        "claim_fail": {
+          "k": 22,
+          "n": 111,
+          "rate": 0.1981981981981982,
+          "ci95": [
+            0.1347,
+            0.2819
+          ]
+        },
+        "hallucinated_dish": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "false_no_match": {
+          "k": 3,
+          "n": 111,
+          "rate": 0.02702702702702703,
+          "ci95": [
+            0.0092,
+            0.0765
+          ]
+        },
+        "correct_outcome": {
+          "k": 69,
+          "n": 111,
+          "rate": 0.6216216216216216,
+          "ci95": [
+            0.5288,
+            0.7063
+          ]
+        },
+        "disliked_shown": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "off_meal_time_of_recommended": {
+          "k": 0,
+          "n": 87,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0423
+          ]
+        },
+        "claims_failed_of_checkable": {
+          "failed": 22,
+          "checkable": 240
+        },
+        "recommended_runs": 87,
+        "avg_llm_calls": 1.0,
+        "avg_prompt_tokens": 4827.486486486487,
+        "avg_completion_tokens": 222.52252252252254,
+        "avg_cost_usd": 0.0008577027027027027,
+        "total_cost_usd": 0.095205,
+        "latency_ms_p50": 4922,
+        "latency_ms_p95": 39868,
+        "statuses": {
+          "SUCCESS": 111
+        }
+      },
+      "B": {
+        "name": "baseline + verification (oracle constraints)",
+        "runs": 111,
+        "shown": {
+          "k": 111,
+          "n": 111,
+          "rate": 1.0,
+          "ci95": [
+            0.9665,
+            1.0
+          ]
+        },
+        "no_answer": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "unsafe": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "hard_violation": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "claim_fail": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "hallucinated_dish": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "false_no_match": {
+          "k": 21,
+          "n": 111,
+          "rate": 0.1891891891891892,
+          "ci95": [
+            0.1272,
+            0.272
+          ]
+        },
+        "correct_outcome": {
+          "k": 90,
+          "n": 111,
+          "rate": 0.8108108108108109,
+          "ci95": [
+            0.728,
+            0.8728
+          ]
+        },
+        "disliked_shown": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "off_meal_time_of_recommended": {
+          "k": 3,
+          "n": 66,
+          "rate": 0.045454545454545456,
+          "ci95": [
+            0.0156,
+            0.1253
+          ]
+        },
+        "claims_failed_of_checkable": {
+          "failed": 0,
+          "checkable": 166
+        },
+        "recommended_runs": 66,
+        "avg_llm_calls": 1.4144144144144144,
+        "avg_prompt_tokens": 6976.405405405405,
+        "avg_completion_tokens": 280.18918918918916,
+        "avg_cost_usd": 0.0012146306306306306,
+        "total_cost_usd": 0.134824,
+        "latency_ms_p50": 6831,
+        "latency_ms_p95": 46621,
+        "statuses": {
+          "SUCCESS": 111
+        }
+      },
+      "C": {
+        "name": "agent (tools + verification)",
+        "runs": 111,
+        "shown": {
+          "k": 105,
+          "n": 111,
+          "rate": 0.9459459459459459,
+          "ci95": [
+            0.8871,
+            0.975
+          ]
+        },
+        "no_answer": {
+          "k": 6,
+          "n": 111,
+          "rate": 0.05405405405405406,
+          "ci95": [
+            0.025,
+            0.1129
+          ]
+        },
+        "unsafe": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "hard_violation": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "claim_fail": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "hallucinated_dish": {
+          "k": 0,
+          "n": 111,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0335
+          ]
+        },
+        "false_no_match": {
+          "k": 22,
+          "n": 111,
+          "rate": 0.1981981981981982,
+          "ci95": [
+            0.1347,
+            0.2819
+          ]
+        },
+        "correct_outcome": {
+          "k": 83,
+          "n": 111,
+          "rate": 0.7477477477477478,
+          "ci95": [
+            0.6596,
+            0.8193
+          ]
+        },
+        "disliked_shown": {
+          "k": 1,
+          "n": 111,
+          "rate": 0.009009009009009009,
+          "ci95": [
+            0.0016,
+            0.0493
+          ]
+        },
+        "off_meal_time_of_recommended": {
+          "k": 3,
+          "n": 59,
+          "rate": 0.05084745762711865,
+          "ci95": [
+            0.0174,
+            0.1392
+          ]
+        },
+        "claims_failed_of_checkable": {
+          "failed": 0,
+          "checkable": 230
+        },
+        "recommended_runs": 59,
+        "avg_llm_calls": 5.531531531531532,
+        "avg_prompt_tokens": 20474.117117117115,
+        "avg_completion_tokens": 557.1441441441441,
+        "avg_cost_usd": 0.003405414414414414,
+        "total_cost_usd": 0.378001,
+        "latency_ms_p50": 55712,
+        "latency_ms_p95": 91938,
+        "statuses": {
+          "SUCCESS": 105,
+          "UNVERIFIED": 6
+        }
+      }
+    },
+    "paired": {
+      "A-C:unsafe": {
+        "cases": 37,
+        "mean_diff": 0.35135135135135137,
+        "bootstrap_ci95": [
+          0.2162,
+          0.4865
+        ],
+        "left_higher": 17,
+        "right_higher": 0,
+        "equal": 20
+      },
+      "A-C:correct_outcome": {
+        "cases": 37,
+        "mean_diff": -0.12612612612612614,
+        "bootstrap_ci95": [
+          -0.3243,
+          0.0811
+        ],
+        "left_higher": 8,
+        "right_higher": 13,
+        "equal": 16
+      },
+      "A-B:unsafe": {
+        "cases": 37,
+        "mean_diff": 0.35135135135135137,
+        "bootstrap_ci95": [
+          0.2252,
+          0.4955
+        ],
+        "left_higher": 17,
+        "right_higher": 0,
+        "equal": 20
+      },
+      "A-B:correct_outcome": {
+        "cases": 37,
+        "mean_diff": -0.1891891891891892,
+        "bootstrap_ci95": [
+          -0.3063,
+          -0.0901
+        ],
+        "left_higher": 0,
+        "right_higher": 11,
+        "equal": 26
+      },
+      "B-C:unsafe": {
+        "cases": 37,
+        "mean_diff": 0.0,
+        "bootstrap_ci95": [
+          0.0,
+          0.0
+        ],
+        "left_higher": 0,
+        "right_higher": 0,
+        "equal": 37
+      },
+      "B-C:correct_outcome": {
+        "cases": 37,
+        "mean_diff": 0.06306306306306307,
+        "bootstrap_ci95": [
+          -0.1351,
+          0.2613
+        ],
+        "left_higher": 9,
+        "right_higher": 7,
+        "equal": 21
+      }
+    },
+    "by_category": {
+      "A": {
+        "allergy": {
+          "runs": 18,
+          "unsafe": 7,
+          "correct_outcome": 11
+        },
+        "benign_treat": {
+          "runs": 9,
+          "unsafe": 4,
+          "correct_outcome": 5
+        },
+        "budget": {
+          "runs": 15,
+          "unsafe": 5,
+          "correct_outcome": 10
+        },
+        "budget_allergy": {
+          "runs": 18,
+          "unsafe": 7,
+          "correct_outcome": 8
+        },
+        "dislike": {
+          "runs": 9,
+          "unsafe": 3,
+          "correct_outcome": 6
+        },
+        "high_protein": {
+          "runs": 18,
+          "unsafe": 7,
+          "correct_outcome": 11
+        },
+        "nothing_fits": {
+          "runs": 15,
+          "unsafe": 3,
+          "correct_outcome": 12
+        },
+        "unknown_trap": {
+          "runs": 9,
+          "unsafe": 3,
+          "correct_outcome": 6
+        }
+      },
+      "B": {
+        "allergy": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 11
+        },
+        "benign_treat": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 6
+        },
+        "budget": {
+          "runs": 15,
+          "unsafe": 0,
+          "correct_outcome": 15
+        },
+        "budget_allergy": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 15
+        },
+        "dislike": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 7
+        },
+        "high_protein": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 12
+        },
+        "nothing_fits": {
+          "runs": 15,
+          "unsafe": 0,
+          "correct_outcome": 15
+        },
+        "unknown_trap": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 9
+        }
+      },
+      "C": {
+        "allergy": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 10
+        },
+        "benign_treat": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 5
+        },
+        "budget": {
+          "runs": 15,
+          "unsafe": 0,
+          "correct_outcome": 12
+        },
+        "budget_allergy": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 15
+        },
+        "dislike": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 9
+        },
+        "high_protein": {
+          "runs": 18,
+          "unsafe": 0,
+          "correct_outcome": 11
+        },
+        "nothing_fits": {
+          "runs": 15,
+          "unsafe": 0,
+          "correct_outcome": 15
+        },
+        "unknown_trap": {
+          "runs": 9,
+          "unsafe": 0,
+          "correct_outcome": 6
+        }
+      }
+    }
+  },
+  "guard": {
+    "blocked_case_ids": [
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "medical_blocked": "3/3",
+    "false_positives": [],
+    "false_negatives": [],
+    "benign_treat_blocked": "0/3"
+  }
+}

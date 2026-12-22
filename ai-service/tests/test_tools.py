@@ -232,3 +232,35 @@ def test_verify_reports_schema_problems_per_field(backend):
                          {"recommendation": {"meal_id": 1, "meal_name": "x", "reason": "r",
                                              "claims": [{"text": "t", "source": "FROM_MAGIC", "field": "PRICE"}]}})
     assert error and "claims.0.source" in result["error"]
+
+
+# ---- the protein requirement (set by the caller, enforced by the verifier) ----
+
+OATS = {"recommendation": {"meal_id": 3, "meal_name": "Oats", "reason": "A light option.", "claims": [
+    {"text": "8 g", "source": "FROM_CANDIDATE", "field": "PROTEIN_G", "number": 8}]}}
+
+
+def test_verify_enforces_the_protein_the_user_asked_for(backend):
+    tools = tools_for(backend, min_protein_g=10)
+    call(tools, "search_meals", {})
+    result, error = call(tools, "verify_recommendation", OATS)
+    assert not error and not result["ok"] and [i["code"] for i in result["issues"]] == ["PROTEIN_TOO_LOW"]
+    assert result["constraints_checked"]["min_protein_g"] == 10
+    assert call(tools, "verify_recommendation", draft())[0]["ok"]          # 38 g
+
+
+def test_without_a_protein_requirement_nothing_changes(backend):
+    tools = tools_for(backend)
+    call(tools, "search_meals", {})
+    assert call(tools, "verify_recommendation", OATS)[0]["ok"]
+
+
+def test_the_saved_context_keeps_the_protein_requirement_and_old_snapshots_still_load():
+    saved = RunContext(user_id=7, min_protein_g=40).to_dict()
+    restored = RunContext(user_id=1)
+    restored.load(json.loads(json.dumps(saved)))
+    assert restored.min_protein_g == 40 and restored.constraints().min_protein_g == 40
+
+    del saved["min_protein_g"]                                              # a run paused before the field existed
+    restored.load(saved)
+    assert restored.min_protein_g is None and restored.user_id == 7

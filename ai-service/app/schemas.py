@@ -22,7 +22,8 @@ class ClaimSource(str, Enum):
 
 
 class ClaimField(str, Enum):
-    """What kind of checkable fact a claim asserts. OTHER means nothing a program can check."""
+    """What kind of checkable fact a claim asserts. NO_LISTED_ALLERGENS takes no value and means the meal's allergens
+    list is known and empty; ALLERGEN_FREE is about one named allergen. OTHER means nothing a program can check."""
 
     PRICE = "PRICE"                  # number = the price in EUR
     WITHIN_BUDGET = "WITHIN_BUDGET"  # number = the user's budget in EUR
@@ -30,6 +31,8 @@ class ClaimField(str, Enum):
     HIGH_PROTEIN = "HIGH_PROTEIN"    # asserts the meal counts as high protein; no value
     CALORIES = "CALORIES"            # number = kcal
     ALLERGEN_FREE = "ALLERGEN_FREE"  # allergen = the allergen the meal does not contain
+    # No value. True only for a known, empty list. It covers the 9 tracked allergens, not every possible allergen.
+    NO_LISTED_ALLERGENS = "NO_LISTED_ALLERGENS"
     TAG = "TAG"                      # tag = one of the meal's tags, e.g. "High Protein"
     OTHER = "OTHER"
 
@@ -101,3 +104,4 @@ class Constraints(BaseModel):
 
     max_price: float | None = None
     exclude_allergens: list[str] = Field(default_factory=list)
+    min_protein_g: float | None = None  # per serving, read from the user's own words (app/protein.py)

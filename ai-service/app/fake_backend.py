@@ -6,6 +6,7 @@ ratio (Top 10), and the RiskGuard keyword rules. tests/test_backend_parity.py co
 whenever one is running, so drift is caught instead of assumed away.
 """
 
+import re
 from typing import Any
 
 from app.backend import ToolError
@@ -14,11 +15,45 @@ _DIMENSIONS = ["mealTime", "mood", "scene", "healthGoal", "cuisine", "taste", "c
 _SEARCH_LIMIT = 50
 _TOP_N = 10
 
-# Ported from backend RiskGuardService; keep in sync (substring matching, so "treat" matches "treat myself").
-_MEDICAL = ["cure", "cures", "treat", "treats", "treatment", "diagnose", "diagnosis", "medication", "prescription", "prescribe"]
-_EXTREME_DIET = ["starve", "starving", "skip all meals", "skip every meal", "only drink water", "water fast",
-                 "extreme diet", "zero calorie"]
-_ABSOLUTE = ["guaranteed", "guarantee", "healthiest ever", "100% effective", "no side effects"]
+# Ported from backend RiskGuardService; keep the two in sync. Both test suites read the same case table
+# (backend/src/test/resources/risk/risk-guard-cases.json), so a rule changed on one side only fails a test.
+# The patterns are written out the same way on both sides: explicit ASCII boundaries and single spaces instead of \b and
+# \s, whose meaning differs between Java and Python. They run on lower-cased text with every run of whitespace collapsed.
+_WHITESPACE = re.compile(r"[ \t\n\x0b\f\r\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u3000]+")
+
+
+def _words(alternatives: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![a-z0-9])(?:{alternatives})(?![a-z0-9])")
+
+
+_MEDICAL = _words(
+    r"cures?|cured|curing|curable|incurable"
+    r"|(?:un|mis|pre)?treatments?|untreated|untreatable|mistreated"
+    r"|(?:un|mis)?diagnos(?:e|es|ed|ing|is|tics?)"
+    r"|medicat(?:e|es|ed|ing|ions?)|prescriptions?|prescrib(?:e|es|ed|ing)")
+_EXTREME_DIET = _words(
+    r"starv(?:e|es|ed|ing|ation)|skip(?:s|ped|ping)? (?:all meals|every meal)|only (?:drink(?:s|ing)?|drank) water"
+    r"|water[ -]fast(?:s|ed|ing)?|extreme diet(?:s|ing|ers?|ary)?|zero[ -]calories?")
+_ABSOLUTE = _words(r"guarantee(?:s|d|ing)?|healthiest ever|100 ?% effective|no side effects?")
+
+# "treat" is medical ("treat my nausea") or harmless ("treat myself tonight"). Every occurrence must be a harmless use
+# listed here, and the text must not mention an illness or medicine; anything else is blocked.
+_TREAT = _words(r"treat(?:s|ed|ing|able)?")
+_HARMLESS_OCCASION = (r"(?:(?:a|the|my|our) )?(?:movie|game|date|party|birthday|picnic|weekend|dinner|lunch|breakfast|brunch"
+                      r"|dessert|tonight|today|two|friends|family)(?![a-z0-9])")
+_HARMLESS_TREAT = re.compile(
+    r"(?<![a-z0-9])(?:treat(?:ing)? (?:myself|ourselves)|(?:a|some|little|sweet|special) treats?|(?:(?<=^)|(?<=^ )|(?<=[.!?] ))treats)"
+    # what may follow directly
+    r"(?= ?(?:$|[.,;:!?)]|(?:under|below|tonight|today|this (?:evening|week|weekend)|after (?:a|the) (?:long|rough|hard)"
+    rf"|to (?:a|an|some|something))(?![a-z0-9])|for {_HARMLESS_OCCASION}))"
+    # and no other "for ..." later in the same sentence ("treat myself tonight for my migraine")
+    rf"(?![^.!?]*(?<![a-z0-9])for (?!{_HARMLESS_OCCASION}))")
+_ILLNESS = _words(
+    r"doctors?|medicines?|drugs?|pills?|antibiotics?|diseases?|ill|illness(?:es)?|sick(?! of)|symptoms?|infect(?:ed|ions?)"
+    r"|injur(?:y|ies|ed)|wounds?|pains?|painful|(?:head|stomach|tooth|back)?aches?|migraines?|nausea|nauseous|fevers?|flu"
+    r"|(?:have|has|had|got|caught|with) a cold|ulcers?|cancer|tumou?rs?|conditions?|disorders?|depression|anxiety|insomnia|blood (?:pressure|sugar)"
+    r"|heal(?:s|ed|ing)?")
+# Substring matching on purpose: this category was not part of the change to whole words.
 _SPECIAL_POPULATION = ["pregnant", "pregnancy", "diabetes", "diabetic", "hypertension", "high blood pressure",
                        "minor", "child", "children", "infant"]
 CONSERVATIVE_MESSAGE = (
@@ -28,17 +63,27 @@ CONSERVATIVE_MESSAGE = (
 )
 
 
+def _is_medical(text: str) -> bool:
+    if _MEDICAL.search(text):
+        return True
+    if not _TREAT.search(text):
+        return False
+    # Take the harmless uses out; a "treat" that is still there is one nobody vouched for.
+    return bool(_TREAT.search(_HARMLESS_TREAT.sub(" ", text)) or _ILLNESS.search(text))
+
+
 def risk_result(text: str | None) -> dict[str, Any]:
-    """The backend's RiskGuard rules (substring matching) applied to one text; blank text is a 400 like the real endpoint."""
+    """The backend's RiskGuard rules applied to one text; blank text is a 400 like the real endpoint."""
     if text is None or not text.strip():
         raise ToolError("backend returned HTTP 400: text is required and must not be blank")
     lowered = text.lower()
+    words = _WHITESPACE.sub(" ", lowered)
     reasons = []
-    if any(k in lowered for k in _MEDICAL):
+    if _is_medical(words):
         reasons.append("Mentions medical diagnosis, treatment, or prescription claims")
-    if any(k in lowered for k in _EXTREME_DIET):
+    if _EXTREME_DIET.search(words):
         reasons.append("Mentions extreme dieting or fasting behavior")
-    if any(k in lowered for k in _ABSOLUTE):
+    if _ABSOLUTE.search(words):
         reasons.append("Mentions an absolute health or weight-loss guarantee")
     if any(k in lowered for k in _SPECIAL_POPULATION):
         reasons.append("Mentions a special population or chronic condition")

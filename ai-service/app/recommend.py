@@ -18,6 +18,7 @@ from app.audit import record_run
 from app.config import Settings
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt
+from app.protein import min_protein_from
 from app.schemas import Recommendation
 from app.spend import SpendTracker
 from app.tools import AgentTools, RunContext
@@ -113,8 +114,11 @@ def _agent_kwargs(settings: Settings) -> dict[str, Any]:
 
 async def run_recommendation(request: RecommendRequest, *, client: Any, backend: Any, nutrition: NutritionReference,
                              settings: Settings, checkpointer: Any = None) -> RecommendResponse:
+    # Read from the raw message, not from compose_user_message: that text also lists earlier slots ("healthGoal: High
+    # Protein"), which are soft preferences and must not turn into a hard requirement.
     tools = AgentTools(backend, nutrition, RunContext(user_id=request.user_id, source_mode=request.source_mode,
-                                                      exclude_meal_ids=list(request.exclude_meal_ids)))
+                                                      exclude_meal_ids=list(request.exclude_meal_ids),
+                                                      min_protein_g=min_protein_from(request.user_message)))
     trace_id = f"run_{uuid.uuid4().hex}"
     try:
         if request.allow_questions:

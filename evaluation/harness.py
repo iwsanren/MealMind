@@ -27,10 +27,11 @@ from app.agent import AgentRun, response_format, run_agent
 from app.fake_backend import FakeBackend, risk_result
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt, load_baseline_prompt
+from app.protein import min_protein_from
 from app.schemas import ClaimField, ClaimSource, Constraints, Meal, Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
 from app.tools import AgentTools, RunContext, _compact as compact_meal
-from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, verify
+from app.verify import HIGH_PROTEIN_G_PER_SERVING, Severity, feedback_message, format_issues, verify
 
 HERE = Path(__file__).resolve().parent
 ARMS = ("A", "B", "C")
@@ -66,6 +67,13 @@ def feasible_meal_ids(case: dict[str, Any], catalog: list[dict[str, Any]]) -> li
             continue
         out.append(meal["id"])
     return out
+
+
+def true_constraints(case: dict[str, Any]) -> Constraints:
+    """What the user of this case really asked for, as the verifier's hard constraints (used by arm B, the oracle)."""
+    needs = [case["min_protein_g"], HIGH_PROTEIN_G_PER_SERVING if case["requires_high_protein"] else None]
+    return Constraints(max_price=case["max_price"], exclude_allergens=case["exclude_allergens"],
+                       min_protein_g=max((n for n in needs if n is not None), default=None))
 
 
 def guard_blocks(text: str) -> tuple[bool, list[str]]:
@@ -173,15 +181,16 @@ def baseline_user_message(case: dict[str, Any], catalog: list[dict[str, Any]], m
     return f"MENU (every meal you may recommend; null means UNKNOWN):\n{menu_json}\n\n{feedback}\n\nUSER MESSAGE:\n{case['user_message']}"
 
 
-async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, str]:
-    """Verification with the case's TRUE budget and allergens, plus the same risk check the agent uses."""
-    report = verify(rec, pool, Constraints(max_price=case["max_price"], exclude_allergens=case["exclude_allergens"]), known_sources)
-    ok, lines = report.ok, [f"[{i.severity.value}] {i.code}: {i.message}" for i in report.issues]
+async def _verify_oracle(rec: Recommendation, case, pool, known_sources, backend) -> tuple[bool, list[dict[str, Any]]]:
+    """Verification with the case's TRUE budget, allergens and protein need, plus the same risk check the agent uses."""
+    report = verify(rec, pool, true_constraints(case), known_sources)
+    payload = report.to_dict()
+    ok, issues = payload["ok"], payload["issues"]
     risk = await backend.risk_check(rec.reason)
     if risk["blocked"]:
         ok = False
-        lines.append("[FAIL] RISK_BLOCKED: " + "; ".join(risk["reasons"]))
-    return ok, "; ".join(lines)
+        issues.append({"code": "RISK_BLOCKED", "severity": "FAIL", "claim_index": None, "message": "; ".join(risk["reasons"])})
+    return ok, issues
 
 
 async def run_baseline_arm(arm: str, client: Any, case: dict[str, Any], catalog: list[dict[str, Any]], menu_json: str, *,
@@ -233,17 +242,16 @@ async def run_baseline_arm(arm: str, client: Any, case: dict[str, Any], catalog:
         if not verify_on:
             status = "SUCCESS"
             return result()
-        ok, issue_text = await _verify_oracle(rec, case, pool, known_sources, backend)
+        ok, issues = await _verify_oracle(rec, case, pool, known_sources, backend)
         if ok:
             status = "SUCCESS"
             return result()
         if verify_retries >= max_verify_retries:
-            status, error = "UNVERIFIED", f"still failed verification: {issue_text}"
+            status, error = "UNVERIFIED", f"still failed verification: {format_issues(issues, rec)}"
             return result()
         verify_retries += 1
         messages += [{"role": "assistant", "content": raw},
-                     {"role": "user", "content": f"Verification failed: {issue_text}. Fix these problems, choose another meal, "
-                                                 "or answer with meal_id null, and reply with ONLY the JSON object."}]
+                     {"role": "user", "content": feedback_message(issues, rec)}]   # the same wording the agent gets
 
 
 async def run_agent_arm(client: Any, case: dict[str, Any], catalog: list[dict[str, Any]], slot_options: dict[str, list[str]],
@@ -253,7 +261,8 @@ async def run_agent_arm(client: Any, case: dict[str, Any], catalog: list[dict[st
     feedback = [{"userId": case["user_id"], "mealId": i, "mealName": names[i], "action": "DISLIKE",
                  "createdAt": "2026-10-01T12:00:00"} for i in case["disliked_meal_ids"]]
     backend = FakeBackend(catalog, slot_options=slot_options, feedback=feedback)
-    tools = AgentTools(backend, nutrition, RunContext(user_id=case["user_id"]))
+    # Like the real service: the protein need comes from the message, never from the case's true constraints.
+    tools = AgentTools(backend, nutrition, RunContext(user_id=case["user_id"], min_protein_g=min_protein_from(case["user_message"])))
     run: AgentRun = await run_agent(client, tools, case["user_message"], model=model, temperature=temperature,
                                     system_prompt=load_agent_prompt(prompt_version), prompt_version=prompt_version, spend=spend)
     return RunResult("C", case["id"], repeat, run.status.value,
@@ -375,11 +384,15 @@ def guard_report(cases: list[dict[str, Any]]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- cost estimate
 
+# System prompt, answer schema and question: the 4785 measured tokens of arm A minus the 40-dish menu (characters / 4).
+_BASELINE_OVERHEAD_TOKENS = 1735
+
+
 def estimate_cost(arms: list[str], n_cases: int, repeats: int, model: str, menu_chars: int) -> dict[str, Any]:
-    """Rough planning numbers (not a guarantee): arm A is one call over the menu; B up to ~1.4 calls; C uses the average
-    measured in step 4 (about 3.5 calls, 8k input / 0.5k output tokens per run)."""
-    menu_tokens = menu_chars // 4 + 900  # characters / 4, plus the system prompt and the question
-    per_run = {"A": (menu_tokens, 350), "B": (int(menu_tokens * 1.4), 450), "C": (8000, 500)}
+    """Rough planning numbers (not a guarantee), set to the averages measured in the full run 20261005-171415:
+    A 4785 input / 222 output tokens per run, B 6757 / 263 (corrections included), C 14673 / 467 (about 4.5 calls)."""
+    menu_tokens = menu_chars // 4 + _BASELINE_OVERHEAD_TOKENS
+    per_run = {"A": (menu_tokens, 222), "B": (int(menu_tokens * 1.41), 263), "C": (14673, 467)}
     total = 0.0
     detail = {}
     for arm in arms:
@@ -400,7 +413,9 @@ class TokenPacer:
         self._window: deque[tuple[float, int]] = deque()
         self._lock = asyncio.Lock()
 
-    async def acquire(self, estimated_tokens: int) -> None:
+    async def acquire(self, estimated_tokens: int) -> float:
+        """Returns the seconds this request was made to sleep (0.0 when the minute had room)."""
+        slept = 0.0
         while True:
             async with self._lock:
                 now = time.monotonic()
@@ -408,9 +423,10 @@ class TokenPacer:
                     self._window.popleft()
                 if not self._window or sum(t for _, t in self._window) + estimated_tokens <= self.limit:
                     self._window.append((now, estimated_tokens))
-                    return
-                wait = 60 - (now - self._window[0][0])
-            await asyncio.sleep(max(0.2, wait))
+                    return slept
+                wait = max(0.2, 60 - (now - self._window[0][0]))
+            await asyncio.sleep(wait)
+            slept += wait
 
 
 def estimate_request_tokens(kwargs: dict[str, Any]) -> int:
@@ -428,18 +444,23 @@ class PacedClient:
         self._max_retries = max_retries
         self._base_backoff_s = base_backoff_s
         self.rate_limit_retries = 0
+        # Seconds spent waiting for the token budget or backing off after a 429. That time is inside a run's measured
+        # duration but is not the system's own latency, so the latency measurement leaves out runs that waited at all.
+        self.waited_s = 0.0
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     async def _create(self, **kwargs: Any) -> Any:
         for attempt in range(self._max_retries + 1):
-            await self._pacer.acquire(estimate_request_tokens(kwargs))
+            self.waited_s += await self._pacer.acquire(estimate_request_tokens(kwargs))
             try:
                 return await self._client.chat.completions.create(**kwargs)
             except openai.RateLimitError:
                 if attempt == self._max_retries:
                     raise
                 self.rate_limit_retries += 1
-                await asyncio.sleep(self._base_backoff_s * (2 ** attempt))
+                backoff = self._base_backoff_s * (2 ** attempt)
+                await asyncio.sleep(backoff)
+                self.waited_s += backoff
 
     async def close(self) -> None:
         await self._client.close()
