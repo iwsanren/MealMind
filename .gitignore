@@ -24,3 +24,9 @@ CLAUDE.local.md
 
 # Labeled real runs exported from the Trace page, and evaluation results made from them: private messages
 evaluation/real/
+
+# Terraform: the downloaded provider, the state, and the settings with your e-mail address. .terraform.lock.hcl is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

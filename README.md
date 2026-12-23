@@ -283,7 +283,7 @@ Schema changes are Flyway migrations under `backend/src/main/resources/db/migrat
 
 ### Put It on the Internet
 
-`docker-compose.yml` is for development only. For a public server use `docker-compose.prod.yml`: built pages behind Caddy with automatic HTTPS, no open port except 80 and 443, random secrets, and low daily AI budgets. [`docs/deployment.md`](docs/deployment.md) has every step for AWS with a free DuckDNS name.
+`docker-compose.yml` is for development only. For a public server use `docker-compose.prod.yml`: built pages behind Caddy with automatic HTTPS, no open port except 80 and 443, random secrets, and low daily AI budgets. Terraform creates the AWS server, and one script puts the site online or removes it completely: [`docs/deployment.md`](docs/deployment.md).
 
 ## Environment Variables
 
@@ -380,8 +380,9 @@ MealMind/
 │   └── tests/         # pytest, with a scripted fake model (no network, no cost)
 ├── evaluation/        # Synthetic golden set, harness (run_eval.py), and results/
 ├── docs/              # Screenshots, evaluation notes, the pre-upgrade baseline and the quality gates
-├── deploy/            # Production: Caddyfile and scripts (secrets, backup, restore, check)
-├── .github/workflows/ # CI: backend, ai-service, frontend and deployment jobs
+├── infra/             # Terraform: the AWS server, network, permissions, backups and budget alerts
+├── deploy/            # Production: Caddyfile and scripts (secrets, backup, restore, check); aws/ has up, run and down
+├── .github/workflows/ # CI: backend, ai-service, frontend, deployment and infrastructure jobs
 ├── docker-compose.yml       # Development
 └── docker-compose.prod.yml  # Production
 ```
