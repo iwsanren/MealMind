@@ -13,7 +13,9 @@ COPY prompts ./prompts
 COPY --from=knowledge nutrition_reference_v1.md /srv/knowledge/nutrition_reference_v1.md
 ENV NUTRITION_REFERENCE_FILE=/srv/knowledge/nutrition_reference_v1.md
 # Paused agent runs (LangGraph checkpoints). compose mounts a volume here so they survive a container restart.
-RUN mkdir -p /srv/data
+# Owned by 10001, the user docker-compose.prod.yml runs this service as. The development setup keeps root, because
+# volumes that already exist belong to root.
+RUN mkdir -p /srv/data && chown 10001:10001 /srv/data
 ENV AGENT_CHECKPOINT_DB=/srv/data/checkpoints.sqlite
 # The spend ledger: in the same volume, because the daily caps must survive a restart too.
 ENV AGENT_SPEND_DB=/srv/data/spend.sqlite

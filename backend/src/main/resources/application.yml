@@ -43,6 +43,13 @@ mealmind:
   recommend:
     rate-per-minute: ${MEALMIND_RECOMMEND_RATE_PER_MINUTE:10}
     rate-burst: ${MEALMIND_RECOMMEND_RATE_BURST:5}
+  # Attempts per client address: the steady rate per hour, and how many may come at once. Behind a reverse proxy set
+  # SERVER_FORWARD_HEADERS_STRATEGY=native, otherwise everybody shares the address of the proxy (docs/deployment.md).
+  auth-limits:
+    login-per-hour: ${MEALMIND_LOGIN_RATE_PER_HOUR:60}
+    login-burst: ${MEALMIND_LOGIN_RATE_BURST:10}
+    register-per-hour: ${MEALMIND_REGISTER_RATE_PER_HOUR:5}
+    register-burst: ${MEALMIND_REGISTER_RATE_BURST:5}
   # Offline evaluation output shown on the Evaluations page (read-only). Paths are relative to where the backend starts
   # (backend/); a missing folder just means "no runs".
   evaluation:

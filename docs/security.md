@@ -134,7 +134,7 @@ Browser ──login token──▶ Backend ──MEALMIND_AI_SERVICE_TOKEN──
 | `ai-service/app/main.py` | The router `paid`: everything on it needs the token and counts for the limit |
 | `ai-service/app/backend.py` | Adds the token to calls to `/internal/**` |
 
-**The network is a second barrier, not the only one.** Docker Compose publishes the backend and ai-service on `127.0.0.1` only. Started without Docker, the backend listens on every network interface of the machine (the default of Spring Boot), so there the token is the only barrier. In a real deployment `/internal/**` should not be reachable from outside at all, for example blocked in the reverse proxy.
+**The network is a second barrier, not the only one.** Docker Compose publishes the backend and ai-service on `127.0.0.1` only. Started without Docker, the backend listens on every network interface of the machine (the default of Spring Boot), so there the token is the only barrier. In production (`docker-compose.prod.yml`) neither service has an open port, and Caddy answers 404 to `/internal/**`; see [`deployment.md`](deployment.md).
 
 ## 5. Rate limits and spending caps
 
@@ -149,6 +149,19 @@ Browser ──login token──▶ Backend ──MEALMIND_AI_SERVICE_TOKEN──
 Two limits, because they answer two questions: is this one person asking too often, and is the service as a whole spending too fast? The first is that person's problem, so they are told. The second is not, so they still get an answer.
 
 Both are **token buckets**: a full bucket allows a few requests at once, then it refills at a steady rate. A plain counter per minute would allow twice the limit around the change of the minute.
+
+### Logins and new accounts
+
+| | Login | New account |
+|---|---|---|
+| Where | Backend, `AuthRateLimiter`, before the password is checked | The same |
+| Default per client address | 10 at once, then 60 per hour | 5 at once, then 5 per hour |
+| Over the limit | **429** with `Retry-After`; the login page shows how long to wait | The same |
+| Change it with | `MEALMIND_LOGIN_RATE_PER_HOUR`, `MEALMIND_LOGIN_RATE_BURST` | `MEALMIND_REGISTER_RATE_PER_HOUR`, `MEALMIND_REGISTER_RATE_BURST` |
+
+- **By address, not by email.** A limit per email would let anybody lock somebody else out by typing wrong passwords. The price: people behind one address, such as an office, share a limit, and somebody with many addresses (IPv6 makes that easy) gets more attempts.
+- **Every attempt counts**, also a successful one, so the limit does not reveal whether a password was right.
+- **The address comes from the proxy** in production: `SERVER_FORWARD_HEADERS_STRATEGY=native`, and Caddy replaces whatever `X-Forwarded-For` a client sends. Without a proxy leave that setting out, otherwise anybody could invent an address.
 
 **Limits of this solution**
 
@@ -268,12 +281,12 @@ The pinned loggers are the user mapper (at `DEBUG` MyBatis prints statement para
 - **A token cannot be withdrawn on its own.** Until it expires (60 minutes) it stays valid, also after a logout. There is no refresh token and no block list; only `/me` checks that the account still exists.
 - **A script injected into the page could read the token** (see the table in section 6).
 - **Registration tells whether an email is taken** (409). Hiding that needs email confirmation, which this project does not have. Login does not reveal it.
-- **There is no limit on login or registration attempts**, so passwords can be guessed online, slowed down only by BCrypt.
+- **Login attempts are limited per address only** (section 5), so somebody with many addresses can still guess slowly.
 - **The service tokens do not expire** and identify a service, not a request. Whoever reads the traffic between the services could reuse them, so between two machines it needs HTTPS. Signed short-lived tokens or mutual TLS would be the next step.
 - **The internal token opens the data of all users** (section 4). A narrower design would hand ai-service a short-lived token for one user per run.
 - **The rate limits are in memory, and the daily spending caps assume one ai-service process** (section 5).
 - **Emails are not verified**, and there is no password reset.
-- **HTTPS is assumed.** The development setup uses plain HTTP on one machine; anywhere else a token could be read on the way.
+- **HTTPS is assumed.** The production setup has it ([`deployment.md`](deployment.md)). The development setup uses plain HTTP on one machine; anywhere else a token could be read on the way.
 
 ## 10. When something goes wrong
 
@@ -288,6 +301,7 @@ The pinned loggers are the user mapper (at `DEBUG` MyBatis prints statement para
 | "used up your AI budget for today" or "AI budget of this site is used up" in the chat | A daily cap. `python -m app.spend` in ai-service shows the numbers; raise the cap or wait for 00:00 UTC |
 | "AGENT_ERROR" every time, and "spend ledger not usable" in the ai-service log | The file `AGENT_SPEND_DB` cannot be written: disk full, folder read-only or file damaged. Nothing is spent until it works again |
 | 429 in the chat | This user asked too often. `Retry-After` says how many seconds to wait |
+| 429 for everybody at the login | Behind a proxy without `SERVER_FORWARD_HEADERS_STRATEGY=native` all visitors share the proxy's address |
 | 401 on a token that worked before | It is older than 60 minutes, or the secret changed since it was issued |
 | 401 on `/api/v1/meals/public`, which is public | The request carries an invalid token. A bad token is refused everywhere; without a token the endpoint works |
 | 401 on an endpoint that should be public | It is not on the public list in `SecurityConfig`; everything else is closed |
