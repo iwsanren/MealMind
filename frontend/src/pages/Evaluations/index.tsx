@@ -1,42 +1,39 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getEvaluationRun, listEvaluationRuns } from '../../api/evaluations'
 import { EmptyState } from '../../components/EmptyState'
 import { ApiError } from '../../lib/apiClient'
 import { useFetched } from '../../lib/useFetched'
-import type { EvaluationRun } from '../../types/evaluation'
 import { BreakdownSection } from './BreakdownSection'
 import { CasesPanel } from './CasesPanel'
+import { ComparisonView } from './ComparisonView'
+import { DataBanner } from './DataBanner'
 import { formatDate } from './format'
 import { HeadlineChart } from './HeadlineChart'
+import { LatencySection } from './LatencySection'
 import { MetricsTable } from './MetricsTable'
+
+const SELECT =
+  'rounded-sm border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:border-accent focus:outline-none'
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback
 }
 
-/** Shown for anything that is not explicitly real data: the numbers must never be read as real-world accuracy. */
-function DataBanner({ run }: { run: EvaluationRun }) {
-  if (run.dataKind === 'real') return null
-  return (
-    <div role="note" className="rounded border border-danger border-l-4 bg-danger-subtle p-4 text-[13px]">
-      <div className="mb-1 font-semibold text-danger">
-        {run.dataKind === 'synthetic' ? 'Synthetic data' : 'Origin of the data not stated'}
-      </div>
-      <p>{run.dataNote}</p>
-    </div>
-  )
-}
-
 export function EvaluationsPage() {
   const list = useFetched(listEvaluationRuns)
-  // The run the user picked in the dropdown; until they pick one, the newest run is shown.
-  const [pickedRunId, setPickedRunId] = useState<string | null>(null)
+  // The whole selection lives in the URL (?run=&base=&arm=&metric=), so a view can be linked and the back button works.
+  const [params, setParams] = useSearchParams()
 
   // A list that failed to load shows as "no runs" plus the error message, as before.
   const runs = list.status === 'failed' ? [] : list.data
-  const runId = pickedRunId ?? runs?.[0]?.runId ?? null
+  // Until the user picks a run, the newest one is shown.
+  const runId = params.get('run') ?? runs?.[0]?.runId ?? null
+  const baseParam = params.get('base')
+  const baseId = baseParam === runId ? null : baseParam // a run is never compared with itself
+  const comparing = runId !== null && baseId !== null
 
-  const loadRun = useMemo(() => (runId ? () => getEvaluationRun(runId) : null), [runId])
+  const loadRun = useMemo(() => (runId && !comparing ? () => getEvaluationRun(runId) : null), [runId, comparing])
   const runResult = useFetched(loadRun)
   const run = runResult.data
 
@@ -47,6 +44,17 @@ export function EvaluationsPage() {
         ? errorText(runResult.error, 'Failed to load this run.')
         : null
 
+  function select(changes: Record<string, string>) {
+    const next = new URLSearchParams(params)
+    if (runId) next.set('run', runId) // a link to a comparison names both runs, also when the newest was only the default
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    if (next.get('base') === next.get('run')) next.delete('base')
+    setParams(next)
+  }
+
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -55,20 +63,31 @@ export function EvaluationsPage() {
           <p className="text-text-secondary">How a single model call, a verified call and the agent compare on a fixed set of cases.</p>
         </div>
         {runs && runs.length > 0 && (
-          <label className="flex flex-col gap-1 text-[12px] text-text-secondary">
-            Run
-            <select
-              value={runId ?? ''}
-              onChange={(e) => setPickedRunId(e.target.value)}
-              className="rounded-sm border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:border-accent focus:outline-none"
-            >
-              {runs.map((r) => (
-                <option key={r.runId} value={r.runId}>
-                  {r.title} · {formatDate(r.createdAt)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap gap-4">
+            <label className="flex flex-col gap-1 text-[12px] text-text-secondary">
+              Run
+              <select value={runId ?? ''} onChange={(e) => select({ run: e.target.value })} className={SELECT}>
+                {runs.map((r) => (
+                  <option key={r.runId} value={r.runId}>
+                    {r.title} · {formatDate(r.createdAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-text-secondary">
+              Compare with
+              <select value={baseId ?? ''} onChange={(e) => select({ base: e.target.value })} className={SELECT}>
+                <option value="">No comparison</option>
+                {runs
+                  .filter((r) => r.runId !== runId)
+                  .map((r) => (
+                    <option key={r.runId} value={r.runId}>
+                      {r.title} · {formatDate(r.createdAt)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
         )}
       </header>
 
@@ -78,6 +97,17 @@ export function EvaluationsPage() {
         <EmptyState message="No evaluation runs found. Run evaluation/run_eval.py to create one." />
       )}
       {runs === null && <p className="text-text-secondary">Loading…</p>}
+
+      {comparing && (
+        <ComparisonView
+          key={`${baseId} ${runId}`}
+          baseId={baseId}
+          runId={runId}
+          arm={params.get('arm')}
+          metric={params.get('metric')}
+          onSelect={select}
+        />
+      )}
 
       {run && (
         <>
@@ -121,6 +151,8 @@ export function EvaluationsPage() {
           <CasesPanel key={run.runId} runId={run.runId} arms={run.arms} />
         </>
       )}
+
+      {runs && runs.length > 0 && <LatencySection />}
     </div>
   )
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { mockApi } from '../test/mockApi'
-import { getEvaluationCase, getEvaluationCases, getEvaluationRun, listEvaluationRuns } from './evaluations'
+import {
+  compareEvaluationRuns,
+  getEvaluationCase,
+  getEvaluationCases,
+  getEvaluationRun,
+  listEvaluationRuns,
+  listLatencyMeasurements,
+} from './evaluations'
 
 describe('evaluations api', () => {
   it('lists runs', async () => {
@@ -38,5 +45,21 @@ describe('evaluations api', () => {
     await getEvaluationCase('r 1', 'c/1')
 
     expect(api.calls[0].path).toBe('/api/v1/evaluations/r%201/cases/c%2F1')
+  })
+})
+
+describe('comparison and latency api', () => {
+  it('sends both run ids, encoded and without a login', async () => {
+    const api = mockApi({ 'GET /api/v1/evaluations/compare': { arms: [] } })
+
+    await compareEvaluationRuns('a&b', 'c d')
+
+    expect(Object.fromEntries(new URLSearchParams(api.calls[0].path.split('?')[1]))).toEqual({ base: 'a&b', run: 'c d' })
+    expect(api.calls[0].headers).not.toHaveProperty('Authorization')
+  })
+
+  it('lists latency measurements', async () => {
+    mockApi({ 'GET /api/v1/evaluations/latency': [{ id: 'latency-1' }] })
+    await expect(listLatencyMeasurements()).resolves.toEqual([{ id: 'latency-1' }])
   })
 })

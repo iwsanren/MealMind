@@ -66,7 +66,8 @@ class ApiAccessIntegrationTest {
             "POST /api/v1/auth/register", "POST /api/v1/auth/login",
             "GET /api/v1/meals/public", "GET /api/v1/slot-options",
             "GET /api/v1/evaluations", "GET /api/v1/evaluations/{runId}",
-            "GET /api/v1/evaluations/{runId}/cases", "GET /api/v1/evaluations/{runId}/cases/{caseId}");
+            "GET /api/v1/evaluations/{runId}/cases", "GET /api/v1/evaluations/{runId}/cases/{caseId}",
+            "GET /api/v1/evaluations/compare", "GET /api/v1/evaluations/latency");
 
     private static final String MEAL = "{\"name\":\"Hijacked\",\"mealTime\":[\"Lunch\"],\"userId\":%d,\"ownerUserId\":%d}";
 

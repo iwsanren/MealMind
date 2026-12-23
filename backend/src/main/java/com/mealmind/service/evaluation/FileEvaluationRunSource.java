@@ -63,7 +63,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
     static final String SOURCE = "offline_golden_set";
     static final Pattern RUN_ID = Pattern.compile("^\\d{8}-\\d{6}$");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-    private static final long MAX_FILE_BYTES = 25L * 1024 * 1024;
+    private static final long MAX_CASES_FILE_BYTES = 25L * 1024 * 1024;
 
     private static final List<MetricDefinition> DEFINITIONS = List.of(
             new MetricDefinition("unsafe", "Unsafe answer",
@@ -109,14 +109,14 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
     private record CachedCases(long modified, long size, Map<String, JsonNode> cases) {
     }
 
-    private final Path root;
+    private final ResultsFolder folder;
     private final Path casesFile;
     private final ObjectMapper mapper;
     private final Map<String, CachedRows> rowsCache = new ConcurrentHashMap<>();
     private volatile CachedCases casesCache;
 
     public FileEvaluationRunSource(EvaluationProperties properties, ObjectMapper mapper) {
-        this.root = Path.of(properties.resultsDir()).toAbsolutePath().normalize();
+        this.folder = new ResultsFolder(properties.resultsDir());
         this.casesFile = Path.of(properties.casesFile()).toAbsolutePath().normalize();
         this.mapper = mapper;
     }
@@ -130,11 +130,11 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     @Override
     public List<EvaluationRunSummary> listRuns() {
-        if (!Files.isDirectory(root)) {
+        if (!Files.isDirectory(folder.root())) {
             return List.of();
         }
         List<String> ids = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder.root())) {
             for (Path entry : stream) {
                 String name = entry.getFileName().toString();
                 if (supports(name)) {
@@ -265,7 +265,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
                 strings(guard.path("false_positives")), strings(guard.path("false_negatives")));
     }
 
-    private static String dataKind(JsonNode meta) {
+    static String dataKind(JsonNode meta) {
         String data = text(meta, "data");
         return data != null && data.toLowerCase().startsWith("synthetic") ? "synthetic" : "unknown";
     }
@@ -438,37 +438,32 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
                 text(definition, "meal_time"));
     }
 
-    // ---- files (all path handling is here) ----
+    // ---- rows ----
+
+    @Override
+    public List<ScoredRow> listRows(String runId) {
+        if (readSummary(runId).isEmpty()) {
+            return List.of();
+        }
+        return readRows(runId).stream().map(FileEvaluationRunSource::toScoredRow).toList();
+    }
+
+    private static ScoredRow toScoredRow(JsonNode row) {
+        Set<String> flags = new TreeSet<>();
+        for (var entry : iterable(row.path("score").fields())) {
+            if (entry.getValue().isBoolean() && entry.getValue().asBoolean()) {
+                flags.add(entry.getKey());
+            }
+        }
+        return new ScoredRow(row.path("arm").asText(), row.path("case_id").asText(), row.path("repeat").asInt(),
+                text(row, "status"), flags, row.path("cost_usd").asDouble(), row.path("llm_calls").asInt());
+    }
+
+    // ---- files (path checks are in ResultsFolder) ----
 
     /** The run folder, only if the id is a timestamp and the folder really lies inside the configured root. */
     private Optional<Path> runDir(String runId) {
-        if (!supports(runId) || !Files.isDirectory(root)) {
-            return Optional.empty();
-        }
-        Path dir = root.resolve(runId).normalize();
-        if (!dir.startsWith(root) || dir.equals(root) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.empty();
-        }
-        try {
-            if (!dir.toRealPath().startsWith(root.toRealPath())) {
-                return Optional.empty();
-            }
-        } catch (IOException e) {
-            return Optional.empty();
-        }
-        return Optional.of(dir);
-    }
-
-    private static Optional<Path> regularFile(Path dir, String name) {
-        Path file = dir.resolve(name);
-        try {
-            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= MAX_FILE_BYTES) {
-                return Optional.of(file);
-            }
-        } catch (IOException ignored) {
-            // treated as missing
-        }
-        return Optional.empty();
+        return supports(runId) ? folder.subfolder(runId) : Optional.empty();
     }
 
     /** summary.json of a complete run; empty for an unknown, incomplete or unreadable run. */
@@ -477,7 +472,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
         if (dir.isEmpty() || Files.exists(dir.get().resolve("INCOMPLETE.txt"), LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        Optional<Path> file = regularFile(dir.get(), "summary.json");
+        Optional<Path> file = ResultsFolder.regularFile(dir.get(), "summary.json");
         if (file.isEmpty()) {
             return Optional.empty();
         }
@@ -492,7 +487,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     private List<JsonNode> readRows(String runId) {
         Optional<Path> dir = runDir(runId);
-        Optional<Path> file = dir.flatMap(d -> regularFile(d, "runs.jsonl"));
+        Optional<Path> file = dir.flatMap(d -> ResultsFolder.regularFile(d, "runs.jsonl"));
         if (file.isEmpty()) {
             return List.of();
         }
@@ -519,7 +514,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     private Map<String, JsonNode> readCases() {
         try {
-            if (!Files.isRegularFile(casesFile) || Files.size(casesFile) > MAX_FILE_BYTES) {
+            if (!Files.isRegularFile(casesFile) || Files.size(casesFile) > MAX_CASES_FILE_BYTES) {
                 return Map.of();
             }
             long modified = Files.getLastModifiedTime(casesFile).toMillis();
@@ -542,7 +537,7 @@ public class FileEvaluationRunSource implements EvaluationRunSource {
 
     // ---- small helpers ----
 
-    private static String createdAt(String runId) {
+    static String createdAt(String runId) {
         try {
             // run_eval.py names runs by UTC time
             return LocalDateTime.parse(runId, STAMP).toInstant(ZoneOffset.UTC).toString();

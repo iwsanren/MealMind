@@ -158,3 +158,96 @@ export interface CaseDetail {
   feasibleExists: boolean | null
   arms: { id: string; label: string; repeats: CaseRepeat[] }[]
 }
+
+// GET /api/v1/evaluations/compare
+
+export interface ComparedRun {
+  runId: string
+  model: string | null
+  promptVersions: Record<string, string>
+  cases: number | null
+  repeats: number | null
+}
+
+export interface ArmTotals {
+  runs: number
+  statuses: Record<string, number>
+  costUsdPerRun: number
+  llmCallsPerRun: number
+}
+
+/** Repeats are 0-based. */
+export interface CaseFailures {
+  caseId: string
+  baseRuns: number
+  baseFailed: number[]
+  runRuns: number
+  runFailed: number[]
+}
+
+export interface Verdict {
+  outcome: 'BETTER' | 'WORSE' | 'CHANGED' | 'NO_VISIBLE_DIFFERENCE'
+  noise: number
+  ciLow: number
+  ciHigh: number
+}
+
+export interface MetricComparison {
+  key: string
+  baseCount: number
+  baseRate: number
+  runCount: number
+  runRate: number
+  difference: number
+  /** null = not tested against noise: the page must not call the difference better or worse */
+  verdict: Verdict | null
+  failures: CaseFailures[]
+}
+
+export interface ArmComparison {
+  id: string
+  label: string
+  base: ArmTotals
+  run: ArmTotals
+  metrics: MetricComparison[]
+}
+
+export interface EvaluationComparison {
+  base: ComparedRun
+  run: ComparedRun
+  dataKind: DataKind
+  dataNote: string
+  cases: { shared: string[]; onlyInBase: string[]; onlyInRun: string[]; notInNoiseRuns: string[] }
+  noiseTest: { status: 'TESTED' | 'NOT_TESTED' | 'MISMATCH'; noiseRuns: string[] }
+  metrics: MetricDefinition[]
+  arms: ArmComparison[]
+  latencyNote: string
+}
+
+// GET /api/v1/evaluations/latency
+
+/** Milliseconds are null when no run counted. */
+export interface ArmLatency {
+  id: string
+  runs: number
+  counted: number
+  leftOutWaited: number
+  leftOutError: number
+  p50Ms: number | null
+  p50CiLowMs: number | null
+  p50CiHighMs: number | null
+  p95Ms: number | null
+  p95CiLowMs: number | null
+  p95CiHighMs: number | null
+  maxMs: number | null
+  over30s: number | null
+}
+
+export interface LatencyMeasurement {
+  id: string
+  measuredAt: string | null
+  model: string | null
+  agentPrompt: string | null
+  dataKind: DataKind
+  arms: ArmLatency[]
+}

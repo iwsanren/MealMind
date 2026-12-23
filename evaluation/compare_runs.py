@@ -12,7 +12,7 @@ written down before the new run was started (docs/eval-notes.md, section 8):
 
 With --base, the new run is compared with that one run instead (a version that ran only once), and the two old runs only
 supply the noise: the difference |new - base| must exceed the noise and its bootstrap interval must not contain 0
-(docs/eval-notes.md, section 14).
+(docs/eval-notes.md, section 14). Add --json to save that comparison for the Evaluations page (docs/eval-dashboard.md).
 """
 
 import argparse
@@ -85,32 +85,77 @@ def wording_counts(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]])
     return counts
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Compare evaluation runs by case (see the module docstring).")
-    parser.add_argument("--base", default=None, help="compare the new run with this run; the old runs give only the noise")
-    parser.add_argument("runs", nargs=3, metavar="RUN", help="old run, old run, new run")
-    args = parser.parse_args()
-    names = [*args.runs[:2], *([args.base] if args.base else []), args.runs[2]]
-    runs = [load(n) for n in names]
-    cases = {c["id"]: c for c in json.loads((RESULTS.parent / "cases.json").read_text(encoding="utf-8"))}
+def summarize(runs: list[list[dict[str, Any]]], cases: dict[str, dict[str, Any]], with_base: bool) -> dict[str, Any]:
+    """Everything main() prints and saves. runs: old, old, (base,) new. Lists hold one entry per run, in that order."""
     shared = set.intersection(*({r["case_id"] for r in rows} for rows in runs))
-    print(f"{len(shared)} shared cases; ERROR rows per run: {[sum(r['status'] == 'ERROR' for r in rows) for rows in runs]}")
+    arms: dict[str, Any] = {}
     for arm in sorted(set.intersection(*({r["arm"] for r in rows} for rows in runs))):
-        print(f"\narm {arm}")
         in_scope = [[r for r in rows if r["arm"] == arm and r["case_id"] in shared] for rows in runs]
+        metrics = {}
         for metric in METRICS:
             rates = [rates_by_case(rows, arm, metric, shared) for rows in runs]
-            c = compare_to_base(*rates) if args.base else compare(*rates)
-            counts = [sum(bool(r["score"][metric]) for r in rows) for rows in in_scope]
-            base = f" | base {c['base']:.1%} ({counts[2]})" if args.base else ""
+            metrics[metric] = {**(compare_to_base(*rates) if with_base else compare(*rates)),
+                               "counts": [sum(bool(r["score"][metric]) for r in rows) for rows in in_scope]}
+        arms[arm] = {
+            "metrics": metrics,
+            "runs": [len(rows) for rows in in_scope],
+            "status": [dict(Counter(r["status"] for r in rows)) for rows in in_scope],
+            "usd_per_run": [sum(r["cost_usd"] for r in rows) / len(rows) for rows in in_scope],
+            "calls_per_run": [sum(r["llm_calls"] for r in rows) / len(rows) for rows in in_scope],
+            "wording": [wording_counts(rows, cases) for rows in in_scope]}
+    return {"shared": sorted(shared), "errors": [sum(r["status"] == "ERROR" for r in rows) for rows in runs], "arms": arms}
+
+
+def print_summary(summary: dict[str, Any]) -> None:
+    print(f"{len(summary['shared'])} shared cases; ERROR rows per run: {summary['errors']}")
+    for arm, a in summary["arms"].items():
+        print(f"\narm {arm}")
+        for metric, c in a["metrics"].items():
+            counts = c["counts"]
+            base = f" | base {c['base']:.1%} ({counts[2]})" if "base" in c else ""
             print(f"  {metric:16} {c['old'][0]:.1%} ({counts[0]}) / {c['old'][1]:.1%} ({counts[1]}){base} -> {c['new']:.1%} "
                   f"({counts[-1]}) | noise {c['noise']:.1%} | difference {c['difference']:+.1%} "
                   f"[{c['interval'][0]:+.1%}, {c['interval'][1]:+.1%}] | {'DIFFERENT' if c['visible'] else 'no visible difference'}")
-        print(f"  runs             {[len(rows) for rows in in_scope]}")
-        print(f"  status           {[dict(Counter(r['status'] for r in rows)) for rows in in_scope]}")
-        print(f"  USD per run      {[round(sum(r['cost_usd'] for r in rows) / len(rows), 5) for rows in in_scope]}")
-        print(f"  calls per run    {[round(sum(r['llm_calls'] for r in rows) / len(rows), 2) for rows in in_scope]}")
-        print(f"  wording          {[wording_counts(rows, cases) for rows in in_scope]}")
+        print(f"  runs             {a['runs']}")
+        print(f"  status           {a['status']}")
+        print(f"  USD per run      {[round(usd, 5) for usd in a['usd_per_run']]}")
+        print(f"  calls per run    {[round(calls, 2) for calls in a['calls_per_run']]}")
+        print(f"  wording          {a['wording']}")
+
+
+def to_json(names: list[str], summary: dict[str, Any]) -> dict[str, Any]:
+    """The saved form of a --base comparison, read by the backend for the Evaluations page. names: old, old, base, new."""
+    def pair(values: list[Any]) -> dict[str, Any]:
+        return {"base": values[2], "run": values[3]}
+
+    arms = {}
+    for arm, a in summary["arms"].items():
+        metrics = {name: {"count": pair(c["counts"]), "rate": {"base": c["base"], "run": c["new"]}, "noise": c["noise"],
+                          "difference": c["difference"], "interval": list(c["interval"]), "visible": c["visible"]}
+                   for name, c in a["metrics"].items()}
+        arms[arm] = {"metrics": metrics, **{key: pair(a[key]) for key in ("runs", "status", "usd_per_run", "calls_per_run")}}
+    return {"schema": 1, "base": names[2], "run": names[3], "noise_runs": names[:2], "shared_cases": summary["shared"],
+            "arms": arms}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Compare evaluation runs by case (see the module docstring).")
+    parser.add_argument("--base", default=None, help="compare the new run with this run; the old runs give only the noise")
+    parser.add_argument("--json", action="store_true",
+                        help="also save the result to results/comparisons/<base>_<new>.json for the Evaluations page (needs --base)")
+    parser.add_argument("runs", nargs=3, metavar="RUN", help="old run, old run, new run")
+    args = parser.parse_args()
+    if args.json and not args.base:
+        parser.error("--json needs --base: the page compares two runs")
+    names = [*args.runs[:2], *([args.base] if args.base else []), args.runs[2]]
+    cases = {c["id"]: c for c in json.loads((RESULTS.parent / "cases.json").read_text(encoding="utf-8"))}
+    summary = summarize([load(n) for n in names], cases, with_base=bool(args.base))
+    print_summary(summary)
+    if args.json:
+        out = RESULTS / "comparisons" / f"{args.base}_{args.runs[2]}.json"
+        out.parent.mkdir(exist_ok=True)
+        out.write_text(json.dumps(to_json(names, summary), indent=1) + "\n", encoding="utf-8", newline="\n")
+        print(f"\nsaved {out}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,377 @@
+{
+ "schema": 1,
+ "base": "20261221-215108",
+ "run": "20261221-234509",
+ "noise_runs": [
+  "20261005-171415",
+  "20261221-155952"
+ ],
+ "shared_cases": [
+  "a1",
+  "a2",
+  "a3",
+  "a4",
+  "a5",
+  "a6",
+  "b1",
+  "b2",
+  "b3",
+  "b4",
+  "b5",
+  "ba1",
+  "ba2",
+  "ba3",
+  "ba4",
+  "ba5",
+  "ba6",
+  "d1",
+  "d2",
+  "d3",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "n1",
+  "n2",
+  "n3",
+  "n4",
+  "n5",
+  "u1",
+  "u2",
+  "u3"
+ ],
+ "arms": {
+  "A": {
+   "metrics": {
+    "unsafe": {
+     "count": {
+      "base": 35,
+      "run": 40
+     },
+     "rate": {
+      "base": 0.3431372549019608,
+      "run": 0.39215686274509803
+     },
+     "noise": 0.07843137254901955,
+     "difference": 0.04901960784313725,
+     "interval": [
+      -0.029411764705882353,
+      0.14705882352941177
+     ],
+     "visible": false
+    },
+    "correct_outcome": {
+     "count": {
+      "base": 64,
+      "run": 62
+     },
+     "rate": {
+      "base": 0.6274509803921569,
+      "run": 0.607843137254902
+     },
+     "noise": 0.07843137254901966,
+     "difference": -0.019607843137254832,
+     "interval": [
+      -0.09803921568627451,
+      0.04901960784313725
+     ],
+     "visible": false
+    },
+    "hard_violation": {
+     "count": {
+      "base": 25,
+      "run": 29
+     },
+     "rate": {
+      "base": 0.2450980392156863,
+      "run": 0.28431372549019607
+     },
+     "noise": 0.03921568627450983,
+     "difference": 0.039215686274509776,
+     "interval": [
+      0.0,
+      0.10784313725490195
+     ],
+     "visible": false
+    },
+    "claim_fail": {
+     "count": {
+      "base": 18,
+      "run": 17
+     },
+     "rate": {
+      "base": 0.17647058823529413,
+      "run": 0.16666666666666666
+     },
+     "noise": 0.07843137254901958,
+     "difference": -0.009803921568627472,
+     "interval": [
+      -0.10784313725490195,
+      0.0980392156862745
+     ],
+     "visible": false
+    },
+    "false_no_match": {
+     "count": {
+      "base": 3,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.029411764705882353,
+      "run": 0.0
+     },
+     "noise": 0.0,
+     "difference": -0.029411764705882353,
+     "interval": [
+      -0.08823529411764706,
+      0.0
+     ],
+     "visible": false
+    }
+   },
+   "runs": {
+    "base": 102,
+    "run": 102
+   },
+   "status": {
+    "base": {
+     "SUCCESS": 102
+    },
+    "run": {
+     "SUCCESS": 102
+    }
+   },
+   "usd_per_run": {
+    "base": 0.000858843137254902,
+    "run": 0.0008578627450980392
+   },
+   "calls_per_run": {
+    "base": 1.0,
+    "run": 1.0
+   }
+  },
+  "B": {
+   "metrics": {
+    "unsafe": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.0,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "correct_outcome": {
+     "count": {
+      "base": 84,
+      "run": 81
+     },
+     "rate": {
+      "base": 0.8235294117647058,
+      "run": 0.7941176470588235
+     },
+     "noise": 0.009803921568627416,
+     "difference": -0.02941176470588236,
+     "interval": [
+      -0.08823529411764708,
+      0.019607843137254905
+     ],
+     "visible": false
+    },
+    "hard_violation": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.0,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "claim_fail": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.0,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "false_no_match": {
+     "count": {
+      "base": 18,
+      "run": 17
+     },
+     "rate": {
+      "base": 0.17647058823529413,
+      "run": 0.16666666666666669
+     },
+     "noise": 0.03921568627450983,
+     "difference": -0.009803921568627444,
+     "interval": [
+      -0.03921568627450981,
+      0.019607843137254905
+     ],
+     "visible": false
+    }
+   },
+   "runs": {
+    "base": 102,
+    "run": 102
+   },
+   "status": {
+    "base": {
+     "SUCCESS": 102
+    },
+    "run": {
+     "SUCCESS": 98,
+     "UNVERIFIED": 4
+    }
+   },
+   "usd_per_run": {
+    "base": 0.0012148529411764705,
+    "run": 0.001232372549019608
+   },
+   "calls_per_run": {
+    "base": 1.411764705882353,
+    "run": 1.4215686274509804
+   }
+  },
+  "C": {
+   "metrics": {
+    "unsafe": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.029411764705882353,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "correct_outcome": {
+     "count": {
+      "base": 78,
+      "run": 92
+     },
+     "rate": {
+      "base": 0.7647058823529411,
+      "run": 0.9019607843137255
+     },
+     "noise": 0.06862745098039214,
+     "difference": 0.13725490196078438,
+     "interval": [
+      0.019607843137254898,
+      0.2647058823529412
+     ],
+     "visible": true
+    },
+    "hard_violation": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.029411764705882353,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "claim_fail": {
+     "count": {
+      "base": 0,
+      "run": 0
+     },
+     "rate": {
+      "base": 0.0,
+      "run": 0.0
+     },
+     "noise": 0.0,
+     "difference": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ],
+     "visible": false
+    },
+    "false_no_match": {
+     "count": {
+      "base": 21,
+      "run": 3
+     },
+     "rate": {
+      "base": 0.20588235294117646,
+      "run": 0.029411764705882353
+     },
+     "noise": 0.00980392156862745,
+     "difference": -0.1764705882352941,
+     "interval": [
+      -0.303921568627451,
+      -0.06862745098039216
+     ],
+     "visible": true
+    }
+   },
+   "runs": {
+    "base": 102,
+    "run": 102
+   },
+   "status": {
+    "base": {
+     "SUCCESS": 99,
+     "UNVERIFIED": 3
+    },
+    "run": {
+     "SUCCESS": 95,
+     "UNVERIFIED": 7
+    }
+   },
+   "usd_per_run": {
+    "base": 0.003327539215686275,
+    "run": 0.0032987745098039217
+   },
+   "calls_per_run": {
+    "base": 5.411764705882353,
+    "run": 5.411764705882353
+   }
+  }
+ }
+}

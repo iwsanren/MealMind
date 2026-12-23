@@ -20,7 +20,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 - ✅ Chat backed by `POST /api/v1/sessions/{id}/recommend`: AI agent behind a feature flag, automatic fallback to the rule-based recommender
 - ✅ Tool-calling agent in a Python service (`ai-service`): hand-written loop and an equivalent LangGraph loop, strict structured output, enforced verification, pause-and-ask with a SQLite checkpointer (in the chat behind its own switch)
 - ✅ Every agent run stored as a trace and viewable in the Trace page
-- ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results
+- ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results and compare two runs ([docs/eval-dashboard.md](docs/eval-dashboard.md))
 - ✅ Multi-turn session state, Like/Dislike feedback, request traces that can be labeled and exported as evaluation cases ([docs/trace-labels.md](docs/trace-labels.md))
 - ✅ Flyway-managed schema — data persists across backend restarts
 - ✅ Quality gates on every pull request in CI: coverage thresholds, static analysis and lint for the backend, ai-service and frontend; CI never calls the real OpenAI API — see [`docs/quality-gates.md`](docs/quality-gates.md)
@@ -134,6 +134,7 @@ python ../evaluation/run_eval.py --dry-run                 # plan and cost estim
 python ../evaluation/run_eval.py --arms A,B,C --repeats 3  # the real run: spends real API credit (capped, default $2)
 python ../evaluation/recompute_headline.py                 # recount the headline numbers from a run's raw runs.jsonl, free
 python ../evaluation/compare_runs.py OLD1 OLD2 NEW         # the pre-registered comparison of a new run with two old ones, free
+python ../evaluation/compare_runs.py --json --base BASE OLD1 OLD2 NEW   # new run vs one base run, saved for the Evaluations page, free
 ```
 
 ## The 7 Tag Dimensions
@@ -191,6 +192,8 @@ GET /api/v1/evaluations                            # Available runs
 GET /api/v1/evaluations/{runId}                    # One run: metrics per arm, breakdown, comparisons, limits
 GET /api/v1/evaluations/{runId}/cases              # Cases of a run (?category=&limit=&offset=)
 GET /api/v1/evaluations/{runId}/cases/{caseId}     # Every answer of every arm for one case
+GET /api/v1/evaluations/compare                    # Two runs on their shared cases (?base=&run=)
+GET /api/v1/evaluations/latency                    # Latency, measured separately from the runs
 ```
 
 **Internal API (for ai-service only):** `POST /internal/v1/meals/search`, `GET /internal/v1/users/{userId}/recent-feedback`, `POST /internal/v1/risk/check`, `POST /internal/v1/traces`. Needs the service token `MEALMIND_INTERNAL_TOKEN`; a login token does not work here.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MetricDefinition, MetricValue } from '../../types/evaluation'
-import { armColor, formatDate, formatDetail, formatMetric, goalHint, percent } from './format'
+import { armColor, formatDate, formatDetail, formatMetric, goalHint, percent, seconds, signedPercent } from './format'
 
 const definition = (overrides: Partial<MetricDefinition>): MetricDefinition => ({
   key: 'm',
@@ -95,5 +95,21 @@ describe('formatDate', () => {
   it('formats a valid date in the local format and keeps text that is not a date', () => {
     expect(formatDate('2026-01-02T03:04:05Z')).toBe(new Date('2026-01-02T03:04:05Z').toLocaleString())
     expect(formatDate('yesterday')).toBe('yesterday')
+  })
+})
+
+describe('signedPercent', () => {
+  it('always shows a sign and rounds like the comparison script', () => {
+    expect(signedPercent(0.069)).toBe('+6.9%')
+    expect(signedPercent(-0.157)).toBe('-15.7%')
+    expect(signedPercent(0)).toBe('+0.0%')
+    expect(signedPercent(-3e-17)).toBe('-0.0%') // Python prints a tiny negative number this way too
+  })
+})
+
+describe('seconds', () => {
+  it('turns milliseconds into seconds, or a dash when nothing was measured', () => {
+    expect(seconds(12369)).toBe('12.4 s')
+    expect(seconds(null)).toBe('—')
   })
 })
