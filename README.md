@@ -281,6 +281,10 @@ docker compose exec mysql mysql -u mealmind -p mealmind -e "SELECT * FROM flyway
 
 Schema changes are Flyway migrations under `backend/src/main/resources/db/migration/`. Never edit an already-applied migration file — add a new `V5__xxx.sql`, `V6__xxx.sql`, etc.
 
+### Put It on the Internet
+
+`docker-compose.yml` is for development only. For a public server use `docker-compose.prod.yml`: built pages behind Caddy with automatic HTTPS, no open port except 80 and 443, random secrets, and low daily AI budgets. [`docs/deployment.md`](docs/deployment.md) has every step for AWS with a free DuckDNS name.
+
 ## Environment Variables
 
 See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SECRET`, `MEALMIND_INTERNAL_TOKEN` and `MEALMIND_AI_SERVICE_TOKEN` are required (see [`docs/security.md`](docs/security.md)). Docker Compose passes into the containers only these three, the rate limits, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_API_URL`, `AGENT_ENGINE` and `MEALMIND_AGENT_ENABLED`; every other ai-service variable keeps its default inside Docker.
@@ -294,6 +298,8 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 | `MEALMIND_INTERNAL_TOKEN` | none, required | What ai-service must send to `/internal/**` |
 | `MEALMIND_AI_SERVICE_TOKEN` | none, required with the agent | What the backend sends to ai-service |
 | `MEALMIND_RECOMMEND_RATE_PER_MINUTE` / `MEALMIND_RECOMMEND_RATE_BURST` | `10` / `5` | Recommendations per user: per minute, and at once |
+| `MEALMIND_LOGIN_RATE_PER_HOUR` / `MEALMIND_LOGIN_RATE_BURST` | `60` / `10` | Login attempts per client address |
+| `MEALMIND_REGISTER_RATE_PER_HOUR` / `MEALMIND_REGISTER_RATE_BURST` | `5` / `5` | New accounts per client address |
 | `MEALMIND_AGENT_ENABLED` | `false` | Let the chat call the AI agent; any failure falls back to rules |
 | `MEALMIND_AGENT_ALLOW_QUESTIONS` | `false` | Let the agent ask whether the budget may be raised (needs `AGENT_ENGINE=langgraph`) |
 | `MEALMIND_AGENT_BASE_URL` | `http://localhost:8000` | Where ai-service is |
@@ -374,8 +380,10 @@ MealMind/
 │   └── tests/         # pytest, with a scripted fake model (no network, no cost)
 ├── evaluation/        # Synthetic golden set, harness (run_eval.py), and results/
 ├── docs/              # Screenshots, evaluation notes, the pre-upgrade baseline and the quality gates
-├── .github/workflows/ # CI: backend, ai-service and frontend jobs
-└── docker-compose.yml
+├── deploy/            # Production: Caddyfile and scripts (secrets, backup, restore, check)
+├── .github/workflows/ # CI: backend, ai-service, frontend and deployment jobs
+├── docker-compose.yml       # Development
+└── docker-compose.prod.yml  # Production
 ```
 
 ## Status, Limitations and Next Steps

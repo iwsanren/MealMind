@@ -10,3 +10,9 @@ mealmind:
   recommend:
     rate-per-minute: 10
     rate-burst: 5
+  # All tests come from one address and create many accounts; AuthRateLimitIntegrationTest sets its own limits.
+  auth-limits:
+    login-per-hour: 3600
+    login-burst: 10000
+    register-per-hour: 3600
+    register-burst: 10000

@@ -3,6 +3,7 @@ package com.mealmind.exception;
 import com.mealmind.controller.auth.AuthController;
 import com.mealmind.controller.trace.AgentTraceController;
 import com.mealmind.security.SecurityConfig;
+import com.mealmind.service.auth.AuthRateLimiter;
 import com.mealmind.service.auth.AuthService;
 import com.mealmind.service.trace.AgentTraceService;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,9 @@ class GlobalExceptionHandlerTest {
 
     @MockBean
     AuthService authService;
+
+    @MockBean
+    AuthRateLimiter authRateLimiter;
 
     /** The whole body is compared, so nothing else can slip into an answer. */
     private void expect(MockHttpServletRequestBuilder request, int status, String message) throws Exception {

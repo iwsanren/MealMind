@@ -1,13 +1,14 @@
 name: CI
 
 # Runs the same commands as the local quality gates, on a clean machine, for every pull request and for main.
-# Three independent jobs run in parallel. There is no path filter on purpose: a job skipped by a filter shows up as
+# Four independent jobs run in parallel. There is no path filter on purpose: a job skipped by a filter shows up as
 # "pending" for a required check, and the whole run takes only a few minutes.
 #
 # CI never calls the real OpenAI API:
 # - this file does not use repository secrets and does not set an API key (a guard step below enforces that),
 # - the ai-service tests block every non-loopback connection and ignore backend/.env (tests/conftest.py),
-# - the backend keeps the agent switched off; its one HTTP test talks to a local server on 127.0.0.1.
+# - the backend keeps the agent switched off; its one HTTP test talks to a local server on 127.0.0.1,
+# - the deployment job has no API key, and its check never asks for a recommendation.
 
 on:
   pull_request:
@@ -127,3 +128,25 @@ jobs:
         run: npm run test:coverage
       - name: Build
         run: npm run build
+
+  # The production setup of docs/deployment.md on a clean machine: build the images, start them, look from the outside.
+  deployment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml
+      COMPOSE_ENV_FILES: .env.prod
+    steps:
+      - uses: actions/checkout@v7
+      # New random secrets for this run only. "localhost" makes Caddy sign its own certificate, hence INSECURE below.
+      - name: Create the settings
+        run: bash deploy/init-env.sh localhost
+      - name: Build and start
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Check the running site
+        run: INSECURE=1 bash deploy/smoke-test.sh https://localhost --ports
+      - name: Make a backup
+        run: bash deploy/backup.sh
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 100

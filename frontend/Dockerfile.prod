@@ -1,0 +1,11 @@
+# The production image: the built pages, served by Caddy, which also is the only entrance to the backend
+# (deploy/Caddyfile). The plain Dockerfile runs the Vite development server and must never face the internet.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY --from=build /app/dist /srv
