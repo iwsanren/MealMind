@@ -18,6 +18,7 @@ import java.util.UUID;
 
 import static com.mealmind.support.ServiceCalls.aiService;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -59,23 +60,33 @@ class InternalApiIntegrationTest {
 
     @Test
     void budgetIsEnforcedInSqlOnRealSeedData() throws Exception {
-        // only the oats ($6.50) cost 10 or less among the public seed meals
+        // the market fish has no known price, so it must not be in the list either
         search("{\"sourceMode\":\"PUBLIC\",\"maxPrice\":10}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.count").value(1))
-                .andExpect(jsonPath("$.meals[0].name").value("Overnight Oats with Berries"))
+                .andExpect(jsonPath("$.count").value(6))
+                .andExpect(jsonPath("$.meals[*].name", containsInAnyOrder(
+                        "Overnight Oats with Berries", "Greek Yogurt with Honey and Walnuts", "Lentil Soup with Flatbread",
+                        "Egg and Avocado Toast", "Chickpea Spinach Curry with Rice", "Kimchi Fried Rice")))
                 .andExpect(jsonPath("$.meals[*].price", everyItem(lessThanOrEqualTo(10.0))));
     }
 
     @Test
     void allergenFilterRemovesMealsThatContainThem() throws Exception {
-        // the caesar salad contains fish; the other seeds do not
+        // the caesar salad contains fish, the pizza does not
         search("{\"sourceMode\":\"PUBLIC\",\"excludeAllergens\":[\"fish\"]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meals[?(@.name=='Grilled Chicken Caesar Salad')]").isEmpty())
                 .andExpect(jsonPath("$.meals[?(@.name=='Margherita Pizza')]").isNotEmpty());
-        // every seed meal contains milk, so excluding it leaves nothing - and that must be explicit
+        // exactly the meals known to be free of milk: the allergens of the kimchi fried rice are unknown, so it is missing
         search("{\"sourceMode\":\"PUBLIC\",\"excludeAllergens\":[\"milk\"]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(7))
+                .andExpect(jsonPath("$.meals[*].name", containsInAnyOrder(
+                        "Lentil Soup with Flatbread", "Egg and Avocado Toast", "Chickpea Spinach Curry with Rice",
+                        "Turkey and Quinoa Salad", "Chicken Noodle Soup, Vietnamese Style", "Shrimp Pad Thai",
+                        "Teriyaki Salmon Rice Bowl")));
+        // when nothing fits, the answer says so explicitly
+        search("{\"sourceMode\":\"PUBLIC\",\"excludeAllergens\":[\"milk\"],\"maxPrice\":1}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
     }
@@ -84,8 +95,9 @@ class InternalApiIntegrationTest {
     void tagsBudgetAndAllergensCombine() throws Exception {
         search("{\"sourceMode\":\"PUBLIC\",\"healthGoal\":[\"High Protein\"],\"maxPrice\":15,\"excludeAllergens\":[\"shellfish\"]}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.meals[0].name").value("Grilled Chicken Caesar Salad"))
-                .andExpect(jsonPath("$.meals[0].proteinG").value(38.0));
+                .andExpect(jsonPath("$.meals[?(@.name=='Grilled Chicken Caesar Salad')].proteinG").value(38.0))
+                .andExpect(jsonPath("$.meals[*].price", everyItem(lessThanOrEqualTo(15.0))))
+                .andExpect(jsonPath("$.meals[?('shellfish' in @.allergens)]").isEmpty());
     }
 
     @Test

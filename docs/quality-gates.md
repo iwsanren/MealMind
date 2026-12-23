@@ -2,21 +2,21 @@
 
 What is checked automatically in this repository, how strict it is, how to run it on your machine and in your IDE, and the one rule for changing it: **a threshold only goes up, never down.**
 
-The numbers were measured on 2026-12-20 (Windows 11, JDK 25, Python 3.12, Node 22). The state *before* the gates existed is recorded in [`baseline-before-upgrade.md`](baseline-before-upgrade.md).
+The numbers were measured on 2026-12-23 (Windows 11, JDK 21, Python 3.12, Node 22). The state *before* the gates existed is recorded in [`baseline-before-upgrade.md`](baseline-before-upgrade.md).
 
 ## 1. At a glance
 
 | Part | Gate | Fails when | Before (baseline) | Now |
 |---|---|---|---|---|
-| Backend | Tests | any test fails | 173 tests | 234 tests (2 skipped on Windows) |
-| Backend | JaCoCo | line coverage < 90% or branch coverage < 80% | 91.6% / 77.7% (no exclusions) | 94.9% / 89.3% |
+| Backend | Tests | any test fails | 173 tests | 484 tests (2 skipped on Windows) |
+| Backend | JaCoCo | line coverage < 90% or branch coverage < 80% | 91.6% / 77.7% (no exclusions) | 97.1% / 92.4% |
 | Backend | Checkstyle 14.5.0 | any violation | 36 violations when the gate was added | 0 |
 | Backend | SpotBugs 4.9.8.5 | any finding at medium priority or above | 148 findings | 0 (see [exclusions](#3-what-is-excluded-and-why)) |
-| ai-service | Tests | any test fails | 251 passed, 14 skipped | 268 passed, 14 skipped |
-| ai-service | pytest-cov | combined line and branch coverage of `app/` < 90% | 96.5% lines, 91.2% branches | 95.7% combined (96.8% lines, 91.2% branches) |
+| ai-service | Tests | any test fails | 251 passed, 14 skipped | 580 passed, 14 skipped |
+| ai-service | pytest-cov | combined line and branch coverage of `app/` < 90% | 96.5% lines, 91.2% branches | 97.2% combined (97.9% lines, 94.3% branches) |
 | ai-service | ruff | any finding | not used | 0 (15 fixed when the gate was added) |
-| Frontend | Tests | any test fails | no tests | 231 tests in 31 files |
-| Frontend | Vitest coverage | line coverage < 90% or branch coverage < 90% | none | 99.0% / 95.8% |
+| Frontend | Tests | any test fails | no tests | 340 tests in 33 files |
+| Frontend | Vitest coverage | line coverage < 90% or branch coverage < 90% | none | 99.5% / 97.4% |
 | Frontend | ESLint | any error **or warning** (`--max-warnings 0`) | oxlint: 0 errors, 6 warnings | 0 / 0 |
 | Frontend | TypeScript | a type error (`tsc -b` is part of `npm run build`) | passed | passes |
 

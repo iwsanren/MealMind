@@ -4,6 +4,14 @@
 
 A personal meal-decision assistant: tell it your situation, it narrows a meal library down to a few picks and explains why.
 
+**Live demo: <https://mealmind-app.duckdns.org>** (it may be offline at times). The public meals and the [evaluation results](https://mealmind-app.duckdns.org/admin/evaluations) are open; the chat needs a free account. The demo has a small AI budget per day; when it is used up, a rule-based recommender answers. All meals, prices and allergens are invented: **do not use them for a real allergy.**
+
+**What is worth a look**
+
+- **The AI never has the last word.** Code checks the budget, the allergens and every structured claim of the agent before anything is shown. If a check fails, the rules answer.
+- **Measured, also where it lost.** An offline evaluation compares the agent with a single model call. It also showed that one of my own fixes made the agent refuse too often, and that the next one repaired it ([Evaluation](#evaluation)).
+- **Runs in public with a limited bill.** Terraform creates the server, only HTTPS is open, and daily spending caps are checked before every model call.
+
 ![MealMind home screen](docs/screenshots/home.png)
 
 ## Background
@@ -11,6 +19,23 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 **Problem:** "What should I eat?" is a small decision made several times a day, and it gets harder when you're juggling time of day, mood, dietary goals, budget, allergies, and how much effort you want to put in.
 
 **Approach:** MealMind keeps a tagged library of meals — your own personal ones or a shared public catalog — with per-serving facts (price in €, protein, calories, allergens). Rules do what rules do well: slot merging, deciding when to ask a follow-up, a medical-topic safety gate. One tool-calling **AI agent** does the part that depends on the data — searching the library, loosening soft filters, and explaining the pick — and its answer is only shown if a code-level verifier confirms the budget, the allergens and every factual claim. If the agent is off or fails, a rule-based recommender answers instead.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTPS| C[Caddy<br/>built React pages]
+    subgraph one["One server, Docker Compose"]
+        C -->|"/api"| J[Spring Boot<br/>rules, login, second check]
+        J --> M[(MySQL)]
+        J -->|service token| P[FastAPI ai-service<br/>agent loop, verifier, spending caps]
+        P -->|"tools: search, feedback"| J
+        P --> L[(SQLite<br/>paused runs, spending)]
+    end
+    P -->|only model calls| O[OpenAI]
+```
+
+In development the same services run without Caddy: Vite serves the pages. Only Caddy can be reached from the internet.
 
 ## Features
 
@@ -22,6 +47,9 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 - ✅ Every agent run stored as a trace and viewable in the Trace page
 - ✅ Offline evaluation harness (synthetic golden set, baseline vs agent) and an Evaluations page to browse its results and compare two runs ([docs/eval-dashboard.md](docs/eval-dashboard.md))
 - ✅ Multi-turn session state, Like/Dislike feedback, request traces that can be labeled and exported as evaluation cases ([docs/trace-labels.md](docs/trace-labels.md))
+- ✅ Accounts with JWT login; every user sees only their own meals, sessions and traces ([docs/security.md](docs/security.md))
+- ✅ Rate limits per user and per address, and daily AI spending caps per user and for everybody; over a cap the rules answer
+- ✅ One-command deployment to AWS with Terraform: automatic HTTPS, no SSH port, nightly backups, cost alerts ([docs/deployment.md](docs/deployment.md))
 - ✅ Flyway-managed schema — data persists across backend restarts
 - ✅ Quality gates on every pull request in CI: coverage thresholds, static analysis and lint for the backend, ai-service and frontend; CI never calls the real OpenAI API — see [`docs/quality-gates.md`](docs/quality-gates.md)
 
@@ -33,8 +61,8 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 | Database | MySQL 8.4, schema managed by Flyway |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
 | AI service | Python 3.12, FastAPI, OpenAI API (`gpt-4o-mini` by default), LangGraph, SQLite (checkpoints) |
-| Infrastructure | Docker Compose |
-| Quality | JaCoCo, Checkstyle, SpotBugs (backend); pytest-cov, ruff (ai-service); ESLint, Vitest (frontend); GitHub Actions |
+| Infrastructure | Docker Compose, Caddy (HTTPS), Terraform, AWS (EC2, S3, SSM Parameter Store, Budgets) |
+| Quality | JaCoCo, Checkstyle, SpotBugs (backend); pytest-cov, ruff (ai-service); ESLint, Vitest (frontend); `terraform test`; GitHub Actions |
 
 ## Quick Start
 
@@ -47,7 +75,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 
 ```bash
 # 1. Clone repository
-git clone <repo-url>
+git clone https://github.com/iwsanren/MealMind.git
 cd MealMind
 
 # 2. Copy the env file and set MEALMIND_JWT_SECRET, MEALMIND_INTERNAL_TOKEN and MEALMIND_AI_SERVICE_TOKEN
@@ -126,6 +154,8 @@ The 34 cases that every run shares, × 3 repeats, `gpt-4o-mini`, temperature 0. 
 | Said "nothing fits" when a meal existed: old / fixes / current | 0.0% / 0.0% / 2.9% / 0.0% | 24.5% / 20.6% / 17.6% / 16.7% | 0.0% / 1.0% / 20.6% / **2.9%** |
 | Model cost per run, current | $0.00086 | $0.00123 | $0.00330 |
 
+![Two runs compared on their shared cases: the feedback fix lowered false "nothing fits" answers of the agent from 20.6% to 2.9%](docs/screenshots/evaluations.png)
+
 **Read these numbers carefully.** The data is synthetic, so they say how each arm handles edge cases, not how accurate any arm is on real menus. The fixes were designed for failures seen on these same cases, and each new version ran once. By a comparison rule written down before each run: the verifier fixes made the agent over-refuse (20.6% "nothing fits" when a meal existed); the feedback fix brought that back to 2.9% and the correct outcome to 90.2%, both beyond the variation between two runs. The agent's 0% unsafe is within that variation (the old runs had 3 and 6). It now withholds more answers (12 of 111), mostly because of a misused allergen claim. "Unsafe" means a shown answer that breaks a constraint, makes a claim the check rejects, or invents a dish (no arm invented a dish). Details and causes: [`docs/eval-notes.md`](docs/eval-notes.md) (sections 8 to 15); raw runs in [`evaluation/results/`](evaluation/results/).
 
 ```bash
@@ -153,7 +183,7 @@ Every meal — personal or public — carries tags across seven independent dime
 
 A meal can carry multiple tags per dimension. Filtering and recommendation matching treat tags within one dimension as OR and different dimensions as AND — e.g. `Meal Time: Breakfast OR Brunch` AND `Health Goal: Light`. Budget and allergens are separate hard constraints, not tags.
 
-![Public Meals filtered by Dinner and Balanced](docs/screenshots/public-meals.png)
+![The public meal library with prices, protein, allergens and tags](docs/screenshots/public-meals.png)
 
 ## API Endpoints
 
@@ -279,7 +309,7 @@ docker compose exec mysql mysql -u mealmind -p mealmind
 docker compose exec mysql mysql -u mealmind -p mealmind -e "SELECT * FROM flyway_schema_history;"
 ```
 
-Schema changes are Flyway migrations under `backend/src/main/resources/db/migration/`. Never edit an already-applied migration file — add a new `V5__xxx.sql`, `V6__xxx.sql`, etc.
+Schema changes are Flyway migrations under `backend/src/main/resources/db/migration/`. Never edit an already-applied migration file — add a new one with the next free number.
 
 ### Put It on the Internet
 
@@ -389,19 +419,21 @@ MealMind/
 
 ## Status, Limitations and Next Steps
 
-**Built:** the meal libraries with facts and hard constraints, rule services, the agent with enforced verification behind a feature flag, a fallback path, traces, the evaluation harness and its page, and quality gates enforced by CI (coverage thresholds, static analysis, lint).
+**Built:** the meal libraries with facts and hard constraints, rule services, the agent with enforced verification behind a feature flag, a fallback path, pause-and-ask, traces that can be labeled and exported, the evaluation harness and its page with run comparison, login and spending limits, quality gates enforced by CI, and a public deployment on AWS.
 
 **Known limitations**
 
 - The evaluation uses synthetic data, and the current version ran once (see [Evaluation](#evaluation)). The agent sometimes misuses an allergen claim ("contains milk" filed as "free of milk"); the verifier stops it, but the answer is then withheld.
+- The verifier checks the structured claims and the numbers, not every word: a wrong sentence about allergens in the free-text reason would not be noticed. The meal itself is still checked.
 - Slot extraction in the rule-based path is whole-word vocabulary matching (no synonyms). The medical-topic gate is keyword-based and blocks when unsure, so some harmless messages are still stopped (for example "a cured ham sandwich" or "I'm starving").
-- Rate limits are kept in memory and the daily spending caps in a local file (one instance of each service), and login attempts are not limited (see [`docs/security.md`](docs/security.md)).
+- Rate limits are kept in memory and the daily spending caps in a local file (one instance of each service). E-mail addresses are not verified, so anybody can register; the caps limit what that can cost (see [`docs/security.md`](docs/security.md)).
+- The demo is one server without monitoring, and updates are started by hand (see [`docs/deployment.md`](docs/deployment.md)).
 - Pause-and-ask is off by default, asks only about the budget, and assumes one ai-service process; reloading the chat page loses an open question.
 - Latency was measured once, sequentially, without the Java backend or MySQL: p50 3.7 s for a single call and 12.4 s for the agent, p95 5.2 s and 21.5 s, slowest agent run 24.0 s against a 30 s deadline (60 runs each; [`docs/eval-notes.md`](docs/eval-notes.md) section 13).
 
 **Next steps**
 
 - Reduce the withheld answers caused by misused allergen claims, check the result on cases the fix was not designed from, then repeat the evaluation.
-- Move the rate limits and the spend ledger to a shared store, and limit login attempts.
+- Move the rate limits and the spend ledger to a shared store, so that more than one instance can run.
 - Collect enough labeled real runs for an evaluation of their own; the export and the reader exist.
 - Better slot extraction and a less blunt safety gate.
