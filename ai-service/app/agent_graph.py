@@ -129,7 +129,7 @@ def build_agent_graph(client: Any, tools: AgentTools, definitions: list[dict[str
                 model=model, temperature=temperature, messages=call_messages, tools=definitions,
                 response_format=fmt, **kwargs)
         except BudgetExceeded as e:
-            return {"events": events, "result": _result(Status.ERROR, round_no - 1, error=str(e))}
+            return {"events": events, "result": _result(Status(e.status), round_no - 1, error=str(e))}
         except openai.OpenAIError as e:
             code = getattr(e, "status_code", None)
             error = f"LLM call failed: {type(e).__name__}" + (f" (HTTP {code})" if code else "")

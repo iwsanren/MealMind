@@ -19,6 +19,8 @@ DEFAULT_NUTRITION_FILE = (
 
 # Where paused agent runs are saved (SQLite). Not committed: see .gitignore. In Docker it is a volume (see docker-compose.yml).
 DEFAULT_CHECKPOINT_FILE = Path(__file__).resolve().parents[1] / "data" / "checkpoints.sqlite"
+# What was spent per day and user (SQLite, see app/spend.py). Next to it, so the same Docker volume keeps it.
+DEFAULT_SPEND_FILE = DEFAULT_CHECKPOINT_FILE.with_name("spend.sqlite")
 
 
 class Settings(BaseSettings):
@@ -55,6 +57,11 @@ class Settings(BaseSettings):
     # spend cap, so one stuck or looping request cannot run up a bill.
     agent_deadline_s: float = 30.0
     agent_request_cap_usd: float = 0.05
+    # Spending caps per day (UTC): for everybody together, and for one user. When one is reached the backend answers with
+    # its rules until the next day. 0 means no model call at all.
+    agent_daily_cap_usd: float = Field(default=0.50, ge=0, allow_inf_nan=False)
+    agent_user_daily_cap_usd: float = Field(default=0.10, ge=0, allow_inf_nan=False)
+    agent_spend_db: Path = DEFAULT_SPEND_FILE
 
     # One limit for the whole process (see app/rate_limit.py): calls per minute, and how many may come at once.
     agent_rate_per_minute: int = Field(default=20, ge=1)

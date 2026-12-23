@@ -7,6 +7,9 @@ target/
 # IntelliJ IDEA
 .idea/
 
+# Python (evaluation/; ai-service has its own file)
+__pycache__/
+
 # Environment variables
 **/.env
 

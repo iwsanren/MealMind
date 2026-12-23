@@ -14,7 +14,7 @@ _CONFIG_ENV_VARS = [
     "LLM_MAX_RETRIES", "AGENT_PROMPT_VERSION", "AGENT_MAX_ROUNDS", "AGENT_MAX_FORMAT_RETRIES", "AGENT_MAX_VERIFY_RETRIES", "INTERNAL_API_BASE_URL", "BACKEND_TIMEOUT_S", "NUTRITION_REFERENCE_FILE",
     "AGENT_DEADLINE_S", "AGENT_REQUEST_CAP_USD", "AGENT_ENGINE", "AGENT_CHECKPOINT_DB",
     "AGENT_PAUSE_TTL_MINUTES", "AGENT_PAUSE_SWEEP_MINUTES",
-    "AGENT_RATE_PER_MINUTE", "AGENT_RATE_BURST",
+    "AGENT_RATE_PER_MINUTE", "AGENT_RATE_BURST", "AGENT_DAILY_CAP_USD", "AGENT_USER_DAILY_CAP_USD",
 ]
 
 # Obvious fakes, long enough to pass the startup check. AUTH is what the Java backend would send.
@@ -24,12 +24,13 @@ AUTH = {"Authorization": f"Bearer {AI_SERVICE_TOKEN}"}
 
 
 @pytest.fixture(autouse=True)
-def isolated_env(monkeypatch):
+def isolated_env(monkeypatch, tmp_path):
     """Settings reads real environment variables; a developer shell must not change test outcomes."""
     for name in _CONFIG_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("MEALMIND_AI_SERVICE_TOKEN", AI_SERVICE_TOKEN)
     monkeypatch.setenv("MEALMIND_INTERNAL_TOKEN", INTERNAL_TOKEN)
+    monkeypatch.setenv("AGENT_SPEND_DB", str(tmp_path / "spend.sqlite"))     # never the ledger of the developer
 
 
 @pytest.fixture(autouse=True)

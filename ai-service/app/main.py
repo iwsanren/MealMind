@@ -17,6 +17,7 @@ from app.config import Settings, get_settings
 from app.nutrition import NutritionReference
 from app.rate_limit import limit_rate
 from app.recommend import RecommendRequest, RecommendResponse, ResumeRequest, resume_recommendation, run_recommendation
+from app.spend import NO_USER, UNKNOWN_CALL_USD, BudgetExceeded, check_price_known, ledger_from
 
 logger = logging.getLogger("ai-service")
 
@@ -25,6 +26,7 @@ logger = logging.getLogger("ai-service")
 async def lifespan(app: FastAPI):
     settings = get_settings()
     check_service_tokens(settings)
+    check_price_known(settings.agent_model)
     app.state.checkpointer_lock = asyncio.Lock()     # a new one per start: a lock belongs to one event loop
     # Only the LangGraph engine saves runs. In the background, so that a slow backend cannot delay the start.
     cleaner = None
@@ -118,8 +120,13 @@ async def ping(
 ) -> dict[str, str]:
     if not settings.openai_model:
         raise HTTPException(status_code=503, detail="OPENAI_MODEL is not configured")
+    ledger = ledger_from(settings)
     try:
+        ledger.start_call(NO_USER)
+        ledger.add(NO_USER, UNKNOWN_CALL_USD)     # far more than it costs; the model here may have no known price
         reply = await llm.ping(client, settings.openai_model)
+    except BudgetExceeded as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except openai.APIStatusError as e:
         # Log only the status code and class; never the request, headers or key.
         logger.warning("OpenAI call failed: %s (status %s)", type(e).__name__, e.status_code)

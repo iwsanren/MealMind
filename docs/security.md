@@ -10,7 +10,7 @@ How login works in MealMind, how the services trust each other, how the secrets 
 | Web pages | Chat, personal meals and traces ask for a login. This guides the user; it is **not** protection, because anyone can call the API without our pages |
 | `/internal/**` (called by ai-service) | Done. Needs the internal service token (section 4) |
 | ai-service | Done. Needs its own service token, except `/health` (section 4) |
-| Recommendations | Done. Limited per user and for everybody together (section 5) |
+| Recommendations | Done. The speed and the money per day are limited, per user and for everybody together (section 5) |
 
 ## 2. The login flow
 
@@ -136,7 +136,7 @@ Browser ──login token──▶ Backend ──MEALMIND_AI_SERVICE_TOKEN──
 
 **The network is a second barrier, not the only one.** Docker Compose publishes the backend and ai-service on `127.0.0.1` only. Started without Docker, the backend listens on every network interface of the machine (the default of Spring Boot), so there the token is the only barrier. In a real deployment `/internal/**` should not be reachable from outside at all, for example blocked in the reverse proxy.
 
-## 5. Rate limits
+## 5. Rate limits and spending caps
 
 | | Per user | For everybody together |
 |---|---|---|
@@ -153,8 +153,41 @@ Both are **token buckets**: a full bucket allows a few requests at once, then it
 **Limits of this solution**
 
 - **The counters are in memory.** They start full after a restart, and every process counts for itself: with N instances the real limit is N times as high. This project runs one instance of each service. With more, the counters belong into a shared store such as Redis.
-- **It limits the speed, not the bill.** At the full rate of 20 per minute and about $0.0025 per recommendation, a whole hour costs about $3. A daily spending cap does not exist; set a budget at OpenAI too.
-- **Accounts are free**, so somebody with many accounts gets around the limit per user, but not around the global one.
+- **They limit the speed, not the bill.** At the full rate of 20 per minute and about $0.0034 per agent run, one day would cost about $97. The daily caps below limit the bill.
+- **Accounts are free**, so somebody with many accounts gets around the limit per user, but not around the global one. The same is true for the daily caps.
+
+### Daily spending caps
+
+| | One user | Everybody together |
+|---|---|---|
+| Default per day | $0.10, about 29 agent runs | $0.50, about 147 agent runs |
+| Change it with | `AGENT_USER_DAILY_CAP_USD` | `AGENT_DAILY_CAP_USD` |
+| Over the cap | Status `USER_DAILY_LIMIT` | Status `DAILY_LIMIT` |
+
+The chat then answers with the rules (`fallbackReason: AGENT_USER_DAILY_LIMIT` or `AGENT_DAILY_LIMIT`) and says that the agent is back at 00:00 UTC. A cap of 0 means no model call at all.
+
+**How it works.** `app/spend.py` keeps a ledger, a small SQLite file with one row per day and user. Before every model call `start_call` compares the sums of the day with both caps; after the call the real cost, from the token counts of the answer, is added. Both agent loops get this through the tracker they already used for the cap of one request. The file is in the volume of the paused runs, so a restart does not reset it.
+
+| Decision | Reason |
+|---|---|
+| In ai-service, not in the backend | The money is spent there. The backend learns the cost only when a run ends, and not at all when it gives up waiting |
+| Checked before every call, not once per run | A run in progress stops as soon as the cap is reached |
+| Not summed up from the traces | A trace is stored on a best-effort basis, and a run that was cut off may have none |
+| The ledger cannot be read or written: no model call | Unknown is not "nothing spent". The rules answer, with `AGENT_ERROR` |
+| A call cut off by the deadline is booked with $0.001 | It was probably paid, but its token counts never arrived. A normal call costs about $0.0006 |
+| A model without a known price stops the start | Its cost could not be limited |
+
+What was spent today:
+
+```powershell
+docker exec mealmind-ai-service-1 python -m app.spend
+```
+
+**Limits of the caps**
+
+- **One ai-service process.** Calls that start at the same moment are allowed before either is booked, so a cap can be passed by about one call per run in progress. Several instances need one shared ledger, for example in MySQL.
+- **Only calls through the service count.** The evaluation scripts have their own cap per run, and other programs with the same key are not seen. Set a budget at OpenAI too.
+- `/ping` counts for everybody together with a fixed $0.001, more than it costs.
 
 ## 6. The login in the browser
 
@@ -238,7 +271,7 @@ The pinned loggers are the user mapper (at `DEBUG` MyBatis prints statement para
 - **There is no limit on login or registration attempts**, so passwords can be guessed online, slowed down only by BCrypt.
 - **The service tokens do not expire** and identify a service, not a request. Whoever reads the traffic between the services could reuse them, so between two machines it needs HTTPS. Signed short-lived tokens or mutual TLS would be the next step.
 - **The internal token opens the data of all users** (section 4). A narrower design would hand ai-service a short-lived token for one user per run.
-- **The rate limits are in memory, and there is no daily spending cap** (section 5).
+- **The rate limits are in memory, and the daily spending caps assume one ai-service process** (section 5).
 - **Emails are not verified**, and there is no password reset.
 - **HTTPS is assumed.** The development setup uses plain HTTP on one machine; anywhere else a token could be read on the way.
 
@@ -252,6 +285,8 @@ The pinned loggers are the user mapper (at `DEBUG` MyBatis prints statement para
 | The chat says "the AI agent was unavailable (AGENT_HTTP_401)" | ai-service refused the backend: `MEALMIND_AI_SERVICE_TOKEN` differs between the two. Restart both after changing it |
 | "AGENT_UNVERIFIED" (or another agent reason) every time, and "Refused a call to the internal API" in the backend log | The other direction: `MEALMIND_INTERNAL_TOKEN` differs. Fix it soon: the model is still called, but its searches fail, so each attempt costs money for nothing, and no trace is stored |
 | "AGENT_RATE_LIMITED" | The global limit of ai-service was reached. Wait, or raise `AGENT_RATE_PER_MINUTE` |
+| "used up your AI budget for today" or "AI budget of this site is used up" in the chat | A daily cap. `python -m app.spend` in ai-service shows the numbers; raise the cap or wait for 00:00 UTC |
+| "AGENT_ERROR" every time, and "spend ledger not usable" in the ai-service log | The file `AGENT_SPEND_DB` cannot be written: disk full, folder read-only or file damaged. Nothing is spent until it works again |
 | 429 in the chat | This user asked too often. `Retry-After` says how many seconds to wait |
 | 401 on a token that worked before | It is older than 60 minutes, or the secret changed since it was issued |
 | 401 on `/api/v1/meals/public`, which is public | The request carries an invalid token. A bad token is refused everywhere; without a token the endpoint works |
