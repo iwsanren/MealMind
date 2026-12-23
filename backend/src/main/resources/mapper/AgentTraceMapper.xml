@@ -18,6 +18,10 @@
         <result property="expectedIntent" column="expected_intent"/>
         <result property="expectedSlots" column="expected_slots"/>
         <result property="expectedClarifyAction" column="expected_clarify_action"/>
+        <result property="verdict" column="verdict"/>
+        <result property="failureReasons" column="failure_reasons"/>
+        <result property="trueConstraints" column="true_constraints"/>
+        <result property="expectedOutcome" column="expected_outcome"/>
         <result property="labeledBy" column="labeled_by"/>
         <result property="labeledAt" column="labeled_at"/>
         <result property="labelNote" column="label_note"/>
@@ -27,6 +31,7 @@
         id, trace_id, session_id, user_id, status, event_count, duration_ms,
         error_message, trace_json, created_at, updated_at,
         expected_intent, expected_slots, expected_clarify_action,
+        verdict, failure_reasons, true_constraints, expected_outcome,
         labeled_by, labeled_at, label_note
     </sql>
 
@@ -65,9 +70,7 @@
         AND created_at &gt;= #{startAt}
         AND created_at &lt; #{endAt}
         <if test="onlyUnlabeled">
-            AND expected_intent IS NULL
-            AND expected_slots IS NULL
-            AND expected_clarify_action IS NULL
+            AND labeled_at IS NULL
         </if>
         ORDER BY created_at DESC, id DESC
         LIMIT #{limit}
@@ -86,5 +89,28 @@
         WHERE user_id = #{userId}
         AND trace_id = #{traceId}
     </update>
+
+    <update id="updateVerdict" parameterType="com.mealmind.entity.RequestTraceRow">
+        UPDATE diet_request_trace
+        SET verdict = #{verdict},
+        failure_reasons = #{failureReasons},
+        true_constraints = #{trueConstraints},
+        expected_outcome = #{expectedOutcome},
+        labeled_by = #{labeledBy},
+        labeled_at = NOW(),
+        label_note = #{labelNote},
+        updated_at = NOW()
+        WHERE user_id = #{userId}
+        AND trace_id = #{traceId}
+    </update>
+
+    <select id="findWithVerdict" resultMap="RequestTraceRowMap">
+        SELECT <include refid="TraceColumns"/>
+        FROM diet_request_trace
+        WHERE user_id = #{userId}
+        AND verdict IS NOT NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
 
 </mapper>

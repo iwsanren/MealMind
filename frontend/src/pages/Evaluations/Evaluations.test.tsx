@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { casePage, evaluationRun, evaluationRunSummary } from '../../test/fixtures'
 import { failWith, mockApi } from '../../test/mockApi'
@@ -21,6 +22,7 @@ function evaluationsApi(extra: Record<string, unknown> = {}, options: { delayMs?
   return mockApi(
     {
       'GET /api/v1/evaluations': runs,
+      'GET /api/v1/evaluations/latency': [],
       [`GET /api/v1/evaluations/${NEW_ID}`]: newRun,
       [`GET /api/v1/evaluations/${OLD_ID}`]: oldRun,
       [`GET /api/v1/evaluations/${NEW_ID}/cases`]: casePage([]),
@@ -36,7 +38,7 @@ const runSelect = () => screen.getByLabelText('Run')
 describe('EvaluationsPage', () => {
   it('shows the newest run first, with its details', async () => {
     evaluationsApi()
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     expect(await screen.findByText('model-new')).toBeInTheDocument()
@@ -49,7 +51,7 @@ describe('EvaluationsPage', () => {
 
   it('lists every run in the dropdown with its title', async () => {
     evaluationsApi()
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
     await screen.findByText('model-new')
 
     const options = within(runSelect()).getAllByRole('option').map((o) => o.textContent)
@@ -59,7 +61,7 @@ describe('EvaluationsPage', () => {
 
   it('shows no data of the old run while the chosen run loads, and then the new one', async () => {
     evaluationsApi({}, { delayMs: 40 })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
     await screen.findByText('model-new')
 
     await userEvent.selectOptions(runSelect(), OLD_ID)
@@ -71,7 +73,7 @@ describe('EvaluationsPage', () => {
 
   it('shows the empty-state hint when there are no runs', async () => {
     evaluationsApi({ 'GET /api/v1/evaluations': [] })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(await screen.findByText(/No evaluation runs found/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Run')).not.toBeInTheDocument()
@@ -79,7 +81,7 @@ describe('EvaluationsPage', () => {
 
   it('shows an error, not the empty hint, when the run list cannot be loaded', async () => {
     evaluationsApi({ 'GET /api/v1/evaluations': failWith(500) })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(await screen.findByText(/failed with status 500/)).toBeInTheDocument()
     expect(screen.queryByText(/No evaluation runs found/)).not.toBeInTheDocument()
@@ -92,14 +94,14 @@ describe('EvaluationsPage', () => {
         throw new Error('network down')
       },
     })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(await screen.findByText('Failed to load the evaluation runs.')).toBeInTheDocument()
   })
 
   it('shows the error of a run that cannot be loaded and keeps the dropdown', async () => {
     evaluationsApi({ [`GET /api/v1/evaluations/${NEW_ID}`]: failWith(404) })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(await screen.findByText(/failed with status 404/)).toBeInTheDocument()
     expect(runSelect()).toBeInTheDocument()
@@ -111,14 +113,14 @@ describe('EvaluationsPage', () => {
         throw new Error('network down')
       },
     })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
 
     expect(await screen.findByText('Failed to load this run.')).toBeInTheDocument()
   })
 
   it('drops the error once another run loads', async () => {
     evaluationsApi({ [`GET /api/v1/evaluations/${NEW_ID}`]: failWith(404) })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
     await screen.findByText(/failed with status 404/)
 
     await userEvent.selectOptions(runSelect(), OLD_ID)
@@ -131,7 +133,7 @@ describe('EvaluationsPage', () => {
 describe('EvaluationsPage: where the data comes from', () => {
   async function showRun(run: EvaluationRun) {
     evaluationsApi({ [`GET /api/v1/evaluations/${NEW_ID}`]: run })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
     await screen.findByText('Limits of this run')
   }
 
@@ -167,7 +169,7 @@ describe('EvaluationsPage: where the data comes from', () => {
 
   it('hides the limits section when the run has no caveats', async () => {
     evaluationsApi({ [`GET /api/v1/evaluations/${NEW_ID}`]: evaluationRun({ caveats: [] }) })
-    render(<EvaluationsPage />)
+    render(<EvaluationsPage />, { wrapper: MemoryRouter })
     await screen.findByText('Model:')
 
     expect(screen.queryByText('Limits of this run')).not.toBeInTheDocument()

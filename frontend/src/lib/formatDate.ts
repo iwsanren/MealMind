@@ -16,12 +16,6 @@ export function formatTraceDateTime(value: unknown): string {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
 }
 
-/** Formats a Date as "YYYY-MM-DDTHH:mm:00", matching the backend's LocalDateTime parsing. */
-export function toLocalDateTimeParam(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`
-}
-
 /** Formats a Date as "YYYY-MM-DDTHH:mm" for an <input type="datetime-local"> value. */
 export function toDateTimeInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')

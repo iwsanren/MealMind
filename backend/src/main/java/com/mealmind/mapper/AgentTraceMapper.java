@@ -31,4 +31,10 @@ public interface AgentTraceMapper {
     // row only needs traceId/userId (WHERE) + expectedIntent/expectedSlots/
     // expectedClarifyAction/labeledBy/labelNote (SET) populated; the rest is ignored.
     int updateLabel(RequestTraceRow row);
+
+    // The same for verdict/failureReasons/trueConstraints/expectedOutcome/labeledBy/labelNote.
+    int updateVerdict(RequestTraceRow row);
+
+    /** Traces of this user that carry a verdict, newest first. */
+    List<RequestTraceRow> findWithVerdict(@Param("userId") Long userId, @Param("limit") int limit);
 }

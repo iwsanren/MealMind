@@ -89,7 +89,7 @@ The user id comes from **one place only**: the verified token, through `@Current
 
 | Request for another user's ... | Answer |
 |---|---|
-| personal meal (change, delete), session (recommend), trace (read, label) | 404, with the same body as for an id that does not exist |
+| personal meal (change, delete), session (recommend), trace (read, label, judge) | 404, with the same body as for an id that does not exist |
 | list of traces of a session | 200 with an empty list |
 
 404 and not 403, because 403 would confirm that the id exists.
@@ -141,7 +141,7 @@ Browser ──login token──▶ Backend ──MEALMIND_AI_SERVICE_TOKEN──
 | | Per user | For everybody together |
 |---|---|---|
 | Where | Backend, `RecommendRateLimiter` | ai-service, `app/rate_limit.py` |
-| What counts | `POST /api/v1/sessions/{id}/recommend`, also with `mode=rules` | `/v1/recommend`, `/resume` and `/ping`, only with a valid token |
+| What counts | `POST /api/v1/sessions/{id}/recommend`, also with `mode=rules`, and `.../recommend/resume` | `/v1/recommend`, `/resume` and `/ping`, only with a valid token |
 | Default | 10 per minute, 5 at once | 20 per minute, 10 at once |
 | Over the limit | The user gets **429** with `Retry-After`; the chat shows how long to wait | ai-service answers 429; the backend answers with its rules and `fallbackReason: AGENT_RATE_LIMITED` |
 | Change it with | `MEALMIND_RECOMMEND_RATE_PER_MINUTE`, `MEALMIND_RECOMMEND_RATE_BURST` | `AGENT_RATE_PER_MINUTE`, `AGENT_RATE_BURST` |

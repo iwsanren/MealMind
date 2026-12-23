@@ -1,5 +1,6 @@
 package com.mealmind.service.session;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,6 +11,7 @@ import com.mealmind.enums.SourceMode;
 import com.mealmind.exception.MealException;
 import com.mealmind.exception.NotFoundException;
 import com.mealmind.mapper.SessionMapper;
+import com.mealmind.model.PendingQuestion;
 import com.mealmind.model.SessionState;
 import com.mealmind.model.SlotBundle;
 import org.springframework.stereotype.Service;
@@ -109,7 +111,8 @@ public class SessionStateService {
                 parsePhase(row.getPhase()),
                 sourceMode,
                 slots,
-                parseLongList(row.getLastRecommendations())
+                parseLongList(row.getLastRecommendations()),
+                readQuestion(meta.path("question"))
         );
     }
 
@@ -123,7 +126,7 @@ public class SessionStateService {
         return row;
     }
 
-    /** 7 dimensions at the top level, plus a "_meta" object carrying sourceMode. */
+    /** 7 dimensions at the top level, plus a "_meta" object carrying sourceMode and the agent's last question. */
     private String toSlotsJson(SessionState state) {
         ObjectNode root = objectMapper.createObjectNode();
         root.set("mealTime", objectMapper.valueToTree(state.slots().mealTime()));
@@ -135,6 +138,9 @@ public class SessionStateService {
         root.set("convenience", objectMapper.valueToTree(state.slots().convenience()));
         ObjectNode meta = objectMapper.createObjectNode();
         meta.put("sourceMode", state.sourceMode() == null ? null : state.sourceMode().name());
+        if (state.question() != null) {
+            meta.set("question", objectMapper.valueToTree(state.question()));
+        }
         root.set("_meta", meta);
         return root.toString();
     }
@@ -144,6 +150,15 @@ public class SessionStateService {
             return json == null || json.isBlank() ? objectMapper.createObjectNode() : objectMapper.readTree(json);
         } catch (Exception e) {
             throw new MealException("Failed to parse session slots JSON", e);
+        }
+    }
+
+    /** An unreadable question counts as none: the user can always ask again, and the chat must not break over it. */
+    private PendingQuestion readQuestion(JsonNode node) {
+        try {
+            return node.isObject() ? objectMapper.treeToValue(node, PendingQuestion.class) : null;
+        } catch (JsonProcessingException e) {
+            return null;
         }
     }
 

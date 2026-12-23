@@ -4,6 +4,7 @@ import com.mealmind.entity.MealItemRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -24,8 +25,23 @@ public interface MealMapper {
     /** Public meals plus this user's own personal meals; ids that match neither are simply absent. */
     List<MealItemRow> findAccessibleByIds(@Param("ids") List<Long> ids, @Param("userId") Long userId);
 
+    /** When a meal of this library was last added or changed; null for an empty library. A delete leaves no mark. */
+    LocalDateTime findLastChange(@Param("personal") boolean personal, @Param("userId") Long userId);
+
     int countPersonalMeals(@Param("userId") Long userId);                  // wired now, used by Orchestrator later
 
+
+    /** Whole amounts above maxPrice that make at least one more fitting meal affordable, lowest first. */
+    List<BigDecimal> findHigherBudgets(
+            @Param("personal") boolean personal,
+            @Param("userId") Long userId,
+            @Param("mealTimeJson") String mealTimeJson,
+            @Param("excludeAllergensJson") String excludeAllergensJson,
+            @Param("excludeIds") List<Long> excludeIds,
+            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("ceiling") BigDecimal ceiling,
+            @Param("limit") int limit
+    );
 
     // over meal_item returning up to N candidate rows for the ranking layer.
     List<MealItemRow> search(

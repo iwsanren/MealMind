@@ -61,14 +61,14 @@ class RecommendationServiceTest {
         meals = mock(MealService.class);
         agent = mock(AgentClient.class);
         when(sessions.find(SESSION, USER)).thenReturn(
-                new SessionState(SESSION, USER, SessionPhase.START, SourceMode.PUBLIC, SlotBundle.empty(), List.of(3L)));
+                new SessionState(SESSION, USER, SessionPhase.START, SourceMode.PUBLIC, SlotBundle.empty(), List.of(3L), null));
         when(slotExtractor.extract(any())).thenReturn(dinner());
     }
 
     private RecommendationService service(boolean agentEnabled) {
         return new RecommendationService(sessions, new RiskGuardService(), slotExtractor, new SlotMergeService(),
                 new HardConstraintExtractor(), new ClarifyRuleService(), search, rank, meals, agent,
-                new AgentProperties(agentEnabled, "http://unused", 1000, 1000));
+                new AgentProperties(agentEnabled, "http://unused", 1000, 1000, false));
     }
 
     private static SlotBundle dinner() {
@@ -82,7 +82,7 @@ class RecommendationServiceTest {
 
     private static AgentOutcome success(Long mealId) {
         return new AgentOutcome("run_1", "SUCCESS", new AgentRecommendation(mealId, mealId == null ? null : "Meal " + mealId,
-                mealId == null ? "Nothing fits." : "Good fit.", mealId == null ? "over budget" : null), null);
+                mealId == null ? "Nothing fits." : "Good fit.", mealId == null ? "over budget" : null), null, null, null);
     }
 
     private SessionState savedState() {
@@ -145,9 +145,9 @@ class RecommendationServiceTest {
         when(search.search(any())).thenReturn(List.of(meal(8, "9", List.of())));
         when(rank.rank(any())).thenReturn(List.of(meal(8, "9", List.of())));
         List<AgentOutcome> notShown = List.of(
-                new AgentOutcome("r", "UNVERIFIED", null, null), new AgentOutcome("r", "PARSE_FAILED", null, null),
-                new AgentOutcome("r", "MAX_ROUNDS", null, null), new AgentOutcome("r", "ERROR", null, "LLM call failed"),
-                new AgentOutcome("r", "SUCCESS", null, null));   // a success without an answer is not an answer
+                new AgentOutcome("r", "UNVERIFIED", null, null, null, null), new AgentOutcome("r", "PARSE_FAILED", null, null, null, null),
+                new AgentOutcome("r", "MAX_ROUNDS", null, null, null, null), new AgentOutcome("r", "ERROR", null, "LLM call failed", null, null),
+                new AgentOutcome("r", "SUCCESS", null, null, null, null));   // a success without an answer is not an answer
 
         for (AgentOutcome outcome : notShown) {
             doReturn(outcome).when(agent).recommend(any());

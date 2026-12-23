@@ -7,8 +7,9 @@ import { formatTraceDateTime } from '../../lib/formatDate'
 import type { SlotOptionsMap } from '../../types/meal'
 import type { RequestTraceRow } from '../../types/trace'
 import { TraceFilterForm, type TraceSearchParams } from './TraceFilterForm'
-import { TraceLabelForm } from './TraceLabelForm'
+import { TraceExportPanel } from './TraceExportPanel'
 import { TraceTable } from './TraceTable'
+import { TraceVerdictForm } from './TraceVerdictForm'
 
 function ensureSeconds(value: string): string {
   return value.length === 16 ? `${value}:00` : value
@@ -76,7 +77,10 @@ export function TracePage() {
       )}
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr] lg:items-start">
-        <TraceFilterForm onSearch={handleSearch} searching={searching} />
+        <div className="flex flex-col gap-8">
+          <TraceFilterForm onSearch={handleSearch} searching={searching} />
+          <TraceExportPanel />
+        </div>
 
         <div className="flex flex-col gap-8">
           {hasSearched ? (
@@ -119,10 +123,10 @@ export function TracePage() {
               </div>
 
               {slotOptions ? (
-                <TraceLabelForm
+                <TraceVerdictForm
                   key={selectedTrace.traceId}
                   trace={selectedTrace}
-                  slotOptions={slotOptions}
+                  mealTimes={slotOptions.mealTime}
                   onSaved={handleSaved}
                 />
               ) : (

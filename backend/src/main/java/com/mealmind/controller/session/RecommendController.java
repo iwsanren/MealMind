@@ -2,6 +2,7 @@ package com.mealmind.controller.session;
 
 import com.mealmind.dto.recommend.RecommendRequest;
 import com.mealmind.dto.recommend.RecommendResponse;
+import com.mealmind.dto.recommend.ResumeRequest;
 import com.mealmind.exception.MealException;
 import com.mealmind.security.CurrentUserId;
 import com.mealmind.service.recommend.RecommendRateLimiter;
@@ -43,5 +44,19 @@ public class RecommendController {
         }
         rateLimiter.check(userId);
         return recommendationService.recommend(sessionId, userId, request.message(), mode.equals("rules"));
+    }
+
+    /**
+     * The user's answer to a question of the agent (RecommendResponse.question). It counts like a normal message for
+     * the rate limit, because it costs model calls too. 404: not this user's session or not its question. 409: the
+     * question was already answered, replaced by a newer message, or has expired.
+     */
+    @PostMapping("/resume")
+    public RecommendResponse resume(
+            @CurrentUserId Long userId,
+            @PathVariable String sessionId,
+            @RequestBody ResumeRequest request) {
+        rateLimiter.check(userId);
+        return recommendationService.resume(sessionId, userId, request);
     }
 }

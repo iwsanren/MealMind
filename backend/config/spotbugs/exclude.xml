@@ -37,7 +37,7 @@
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
-    <!-- B. model, output and service.recommend records: values passed between services. Nobody mutates a list after handing it to one of these records; SlotBundle even normalises its lists to immutable ones in its compact constructor (tests assert that), which SpotBugs cannot see. -->
+    <!-- B. model and service.recommend records: values passed between services. Nobody mutates a list after handing it to one of these records; SlotBundle even normalises its lists to immutable ones in its compact constructor (tests assert that), which SpotBugs cannot see. -->
     <Match>
         <Or>
             <Class name="com.mealmind.model.MealFacts"/>
@@ -45,8 +45,6 @@
             <Class name="com.mealmind.model.MealSearchRequest"/>
             <Class name="com.mealmind.model.SessionState"/>
             <Class name="com.mealmind.model.SlotBundle"/>
-            <Class name="com.mealmind.output.ParseResult"/>
-            <Class name="com.mealmind.output.RecommendationOutput"/>
             <Class name="com.mealmind.service.recommend.AgentClient$AgentRequest"/>
             <Class name="com.mealmind.service.recommend.HardConstraintExtractor$HardConstraints"/>
         </Or>
@@ -60,7 +58,6 @@
             <Class name="com.mealmind.controller.internal.InternalTraceController"/>
             <Class name="com.mealmind.controller.session.SessionController"/>
             <Class name="com.mealmind.controller.trace.AgentTraceController"/>
-            <Class name="com.mealmind.output.OutputParser"/>
             <Class name="com.mealmind.prompt.PromptManager"/>
             <Class name="com.mealmind.prompt.PromptProperties"/>
             <Class name="com.mealmind.service.evaluation.EvaluationService"/>

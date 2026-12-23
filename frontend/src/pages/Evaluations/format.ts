@@ -12,6 +12,17 @@ export function percent(value: number | null, digits = 1): string {
   return value === null ? '—' : `${(value * 100).toFixed(digits)}%`
 }
 
+/** "+6.9%" / "-0.0%": always with a sign and rounded like evaluation/compare_runs.py prints it. */
+export function signedPercent(value: number): string {
+  const text = percent(value)
+  return text.startsWith('-') ? text : `+${text}`
+}
+
+/** "12.4 s" for 12369 ms. */
+export function seconds(ms: number | null): string {
+  return ms === null ? '—' : `${(ms / 1000).toFixed(1)} s`
+}
+
 /** "30.4%" for a rate, "$0.00248" / "4.46 calls" for a mean. */
 export function formatMetric(definition: MetricDefinition, metric: MetricValue | undefined): string {
   if (!metric || metric.value === null) return '—'

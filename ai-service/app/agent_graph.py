@@ -48,7 +48,7 @@ from app.agent import (
 from app.backend import ToolError
 from app.schemas import Recommendation
 from app.spend import BudgetExceeded, SpendTracker, cost_usd
-from app.tools import AgentTools, ToolOutcome
+from app.tools import AgentTools, RunContext, ToolOutcome
 from app.verify import feedback_message, format_issues
 
 MAX_NOTE_CHARS = 300
@@ -314,6 +314,10 @@ class RunForbidden(PausedRunError):
     code = "forbidden"
 
 
+class RunBusy(PausedRunError):
+    code = "busy"    # another request is continuing this run right now
+
+
 def _to_run(final: dict[str, Any], tools: AgentTools, *, trace_id: str, model: str, prompt_version: str,
             question: dict[str, Any] | None = None, result: dict[str, Any] | None = None, wall_ms: int = 0) -> AgentRun:
     usage = Usage(llm_calls=final["llm_calls"], prompt_tokens=final["prompt_tokens"],
@@ -407,16 +411,39 @@ async def run_agent_graph(
                         checkpointed=checkpointer is not None)
 
 
+def waits_for_answer(saved: Any) -> bool:
+    """True when the saved run stands at its question. A run that was cut off after the answer (deadline, restart) has no
+    result either, but resuming it would silently drop the new answer, so the two must not be confused."""
+    # The names LangGraph gives the question and the answer among a checkpoint's pending writes.
+    names = {write[1] for write in saved.pending_writes or []}
+    return "__interrupt__" in names and "__resume__" not in names
+
+
+def close_unfinished(values: dict[str, Any], thread_id: str, *, waiting: bool, minutes: float) -> AgentRun:
+    """The record of a saved run that will never end by itself: nobody answered its question, or it was cut off."""
+    tools = AgentTools(None, None, RunContext(user_id=values["meta"]["user_id"]))   # only its context is used below
+    tools.context.load(values["tool_context"])
+    if waiting:
+        asked = {"type": "interrupt", "round": values["round"], "question": budget_question(values)}
+        values = {**values, "events": values["events"] + [asked]}
+        result = _result(Status.ABANDONED, values["round"], error=f"no answer to the question within {minutes:g} minutes")
+    else:
+        result = _result(Status.ERROR, values["round"], error="the run was cut off before it ended (deadline or restart)")
+    start = values["events"][0]
+    return _to_run(values, tools, trace_id=thread_id, model=start["model"], prompt_version=start["prompt_version"], result=result)
+
+
 async def read_paused(checkpointer: Any, thread_id: str, *, user_id: int | None = None) -> dict[str, Any]:
-    """The saved state of a paused run, or the reason it cannot be resumed (RunNotFound / RunFinished / RunForbidden)."""
+    """The saved state of a run that waits for an answer, or the reason it cannot be resumed (RunNotFound / RunFinished)."""
     saved = await checkpointer.aget_tuple({"configurable": {"thread_id": thread_id}})
     if saved is None:
         raise RunNotFound(thread_id)
     values = saved.checkpoint["channel_values"]
-    if values.get("result") is not None:
-        raise RunFinished(thread_id)
+    # The owner first: "finished" would already tell a stranger that the run exists.
     if user_id is not None and values["meta"].get("user_id") != user_id:
-        raise RunNotFound(thread_id)   # same answer as "unknown": do not reveal that someone else's run exists
+        raise RunNotFound(thread_id)
+    if values.get("result") is not None or not waits_for_answer(saved):
+        raise RunFinished(thread_id)
     return values
 
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTraceDateTime, toDateTimeInputValue, toLocalDateTimeParam } from './formatDate'
+import { formatTraceDateTime, toDateTimeInputValue } from './formatDate'
 
 // formatTraceDateTime prints in the machine's locale, so the tests compare with the same Date, not a fixed text.
 describe('formatTraceDateTime', () => {
@@ -31,10 +31,6 @@ describe('formatTraceDateTime', () => {
 
 describe('date parameters', () => {
   const date = new Date(2026, 0, 2, 3, 4, 59)
-
-  it('builds the backend parameter with zero padding and no seconds', () => {
-    expect(toLocalDateTimeParam(date)).toBe('2026-01-02T03:04:00')
-  })
 
   it('builds the datetime-local input value', () => {
     expect(toDateTimeInputValue(date)).toBe('2026-01-02T03:04')

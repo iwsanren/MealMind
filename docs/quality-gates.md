@@ -74,8 +74,8 @@ Nothing is excluded to make a number look better. Everything below is a delibera
 **SpotBugs.** The baseline was 148 findings, 146 of them `EI_EXPOSE_REP` / `EI_EXPOSE_REP2` ("returns or stores a mutable list or map") in 44 classes, plus two null-related ones. [`exclude.xml`](../backend/config/spotbugs/exclude.xml) excludes them by **named class**, never by package wildcard, so a new class is checked until someone reviews it:
 
 - **Data-transfer records (18 classes):** each list is built fresh by whoever creates the record and is only read afterwards.
-- **Model, output and recommend records (9 classes):** the same reasoning; `SlotBundle` even makes its lists immutable, which SpotBugs cannot see.
-- **Spring beans and configuration (17 classes):** the flagged fields are injected collaborators (mappers, `ObjectMapper`, other services), shared by design.
+- **Model and recommend records (7 classes):** the same reasoning; `SlotBundle` even makes its lists immutable, which SpotBugs cannot see.
+- **Spring beans and configuration (16 classes):** the flagged fields are injected collaborators (mappers, `ObjectMapper`, other services), shared by design.
 - **Two methods in `FileEvaluationRunSource`:** `feasible` returns a `Boolean` on purpose (true, false, or null for "unknown"), and `listRuns` calls `getFileName()` on directory-stream entries, which always have a name.
 
 The reasoning rests on a check of every call site: no code mutates a returned or passed-in collection. **If a caller ever starts doing so, remove that class from `exclude.xml` and copy defensively (`List.copyOf`) in its constructor.**
@@ -196,7 +196,7 @@ Where each one lives:
 | ai-service coverage | `fail_under` in [`ai-service/pyproject.toml`](../ai-service/pyproject.toml) | 90 |
 | Frontend coverage | `thresholds` in [`frontend/vitest.config.ts`](../frontend/vitest.config.ts) | lines 90, branches 90 |
 | Checkstyle rules | [`backend/config/checkstyle/checkstyle.xml`](../backend/config/checkstyle/checkstyle.xml) | see 2.1 |
-| SpotBugs exclusions | [`backend/config/spotbugs/exclude.xml`](../backend/config/spotbugs/exclude.xml) | 44 classes, 2 methods |
+| SpotBugs exclusions | [`backend/config/spotbugs/exclude.xml`](../backend/config/spotbugs/exclude.xml) | 41 classes, 2 methods |
 | ruff rules | `[tool.ruff]` in [`ai-service/pyproject.toml`](../ai-service/pyproject.toml) | see 2.2 |
 | ESLint rules | [`frontend/eslint.config.js`](../frontend/eslint.config.js) | see 2.3 |
 

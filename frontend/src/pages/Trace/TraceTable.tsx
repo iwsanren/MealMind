@@ -62,7 +62,7 @@ export function TraceTable({ rows, selectedTraceId, onSelect }: TraceTableProps)
               <td className="px-3 py-2">{row.eventCount}</td>
               <td className="px-3 py-2">{row.durationMs === null ? '—' : `${row.durationMs} ms`}</td>
               <td className="px-3 py-2">{formatTraceDateTime(row.createdAt)}</td>
-              <td className="px-3 py-2">{row.expectedIntent ?? '—'}</td>
+              <td className="px-3 py-2">{row.verdict ?? row.expectedIntent ?? '—'}</td>
             </tr>
           ))}
         </tbody>

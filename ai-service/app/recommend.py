@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.agent import AgentRun, Status, run_agent
 from app.agent_graph import read_paused, resume_agent_graph, run_agent_graph
 from app.audit import record_run
+from app.cleanup import claim, forget
 from app.config import Settings
 from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt
@@ -122,12 +123,14 @@ async def run_recommendation(request: RecommendRequest, *, client: Any, backend:
     trace_id = f"run_{uuid.uuid4().hex}"
     try:
         if request.allow_questions:
-            run = await asyncio.wait_for(
-                run_agent_graph(client, tools, compose_user_message(request),
-                                system_prompt=load_agent_prompt(settings.agent_prompt_version), trace_id=trace_id,
-                                checkpointer=checkpointer, allow_questions=True,
-                                meta={"session_id": request.session_id, "user_id": request.user_id}, **_agent_kwargs(settings)),
-                timeout=settings.agent_deadline_s)
+            with claim(trace_id):
+                run = await asyncio.wait_for(
+                    run_agent_graph(client, tools, compose_user_message(request),
+                                    system_prompt=load_agent_prompt(settings.agent_prompt_version), trace_id=trace_id,
+                                    checkpointer=checkpointer, allow_questions=True,
+                                    meta={"session_id": request.session_id, "user_id": request.user_id},
+                                    **_agent_kwargs(settings)),
+                    timeout=settings.agent_deadline_s)
         else:
             engine = run_agent_graph if settings.agent_engine == "langgraph" else run_agent
             run = await asyncio.wait_for(
@@ -141,13 +144,17 @@ async def run_recommendation(request: RecommendRequest, *, client: Any, backend:
     if run.status is Status.NEEDS_INPUT:      # not finished: the trace is stored when the run ends
         return _response(run, False)
     outcome = await record_run(backend, run, session_id=request.session_id, user_id=request.user_id)
+    if request.allow_questions:
+        # It never asked anything, so nobody will come back to it. A run that did ask is kept until the clean-up after it
+        # ended: a second answer then gets "already finished" and not "unknown".
+        await forget(checkpointer, trace_id)
     return _response(run, outcome.written)
 
 
 async def resume_recommendation(thread_id: str, request: ResumeRequest, *, client: Any, backend: Any,
                                 nutrition: NutritionReference, settings: Settings, checkpointer: Any) -> RecommendResponse:
-    """Continue a paused run with the person's answer. Raises RunNotFound / RunFinished (the endpoint maps them to
-    404 / 409); an answer that cannot be right for the question raises ValueError (422)."""
+    """Continue a paused run with the person's answer. Raises RunNotFound (404), RunFinished or RunBusy (409); an answer
+    that cannot be right for the question raises ValueError (422)."""
     saved = await read_paused(checkpointer, thread_id, user_id=request.user_id)
     if request.decision == "raise_budget":
         current = saved["tool_context"]["empty_hard_searches"][-1][0]
@@ -156,10 +163,11 @@ async def resume_recommendation(thread_id: str, request: ResumeRequest, *, clien
     tools = AgentTools(backend, nutrition, RunContext(user_id=request.user_id))   # filled from the saved state
     decision = {"decision": request.decision, "max_price": request.max_price, "note": request.note}
     try:
-        run = await asyncio.wait_for(
-            resume_agent_graph(client, tools, thread_id=thread_id, decision=decision, checkpointer=checkpointer,
-                               user_id=request.user_id, **_agent_kwargs(settings)),
-            timeout=settings.agent_deadline_s)
+        with claim(thread_id):
+            run = await asyncio.wait_for(
+                resume_agent_graph(client, tools, thread_id=thread_id, decision=decision, checkpointer=checkpointer,
+                                   user_id=request.user_id, **_agent_kwargs(settings)),
+                timeout=settings.agent_deadline_s)
     except asyncio.TimeoutError:
         logger.warning("resumed agent run %s exceeded the %.0fs deadline", thread_id, settings.agent_deadline_s)
         return RecommendResponse(trace_id=thread_id, status=Status.ERROR, error="agent deadline exceeded",

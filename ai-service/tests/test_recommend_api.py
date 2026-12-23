@@ -130,6 +130,12 @@ def test_the_user_message_is_unchanged_when_there_are_no_slots():
     assert compose_user_message(request) == BODY["user_message"]
 
 
+def test_the_heading_of_the_added_context_is_the_one_the_backend_cuts_off():
+    """TraceFacts.ADDED_CONTEXT (Java) finds the user's own words by this text when a labeled trace is exported."""
+    message = compose_user_message(RecommendRequest(**{**BODY, "slots": {"taste": ["Spicy"]}}))
+    assert message.startswith(BODY["user_message"] + "\n\n(Soft preferences already known from earlier in this chat;")
+
+
 @pytest.mark.parametrize("engine", ["handwritten", "langgraph"])
 def test_both_agent_engines_give_the_same_answer_through_the_endpoint(backend, engine):
     http = use(FakeLLM(tool_reply(SEARCH_OK), final_reply(recommendation())), backend, agent_engine=engine)

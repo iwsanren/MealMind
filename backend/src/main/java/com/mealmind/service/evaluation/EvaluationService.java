@@ -6,6 +6,7 @@ import com.mealmind.dto.evaluation.EvaluationRun;
 import com.mealmind.dto.evaluation.EvaluationRunSummary;
 import com.mealmind.exception.MealException;
 import com.mealmind.exception.NotFoundException;
+import com.mealmind.service.evaluation.EvaluationRunSource.ScoredRow;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -62,6 +63,11 @@ public class EvaluationService {
         }
         return source(runId).findCase(runId, caseId)
                 .orElseThrow(() -> new NotFoundException("Case not found in this run"));
+    }
+
+    /** The scored answers of a run; empty when the run does not exist. */
+    List<ScoredRow> listRows(String runId) {
+        return source(runId).listRows(runId);
     }
 
     /** Unknown or malformed ids and ids no source owns look the same to the caller: 400 for a bad shape, else 404. */

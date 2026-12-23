@@ -36,6 +36,8 @@ services:
       # Chat -> ai-service. Off unless you opt in; any ai-service failure falls back to the rule-based recommender.
       MEALMIND_AGENT_ENABLED: ${MEALMIND_AGENT_ENABLED:-false}
       MEALMIND_AGENT_BASE_URL: http://ai-service:8000
+      # Let the agent ask whether the budget may be raised; needs AGENT_ENGINE=langgraph (docs/pause-questions.md).
+      MEALMIND_AGENT_ALLOW_QUESTIONS: ${MEALMIND_AGENT_ALLOW_QUESTIONS:-false}
       # The Evaluations page reads these files (read-only). A missing folder just means "no runs".
       MEALMIND_EVALUATION_RESULTS_DIR: /data/evaluation/results
       MEALMIND_EVALUATION_CASES_FILE: /data/evaluation/cases.json
@@ -71,6 +73,9 @@ services:
       AGENT_RATE_BURST: ${AGENT_RATE_BURST:-10}
       # handwritten (default) or langgraph; langgraph is needed for pause-and-ask (allow_questions) and resume.
       AGENT_ENGINE: ${AGENT_ENGINE:-handwritten}
+      # How long a question may stay unanswered, and how often saved runs are cleaned up (minutes).
+      AGENT_PAUSE_TTL_MINUTES: ${AGENT_PAUSE_TTL_MINUTES:-1440}
+      AGENT_PAUSE_SWEEP_MINUTES: ${AGENT_PAUSE_SWEEP_MINUTES:-10}
     volumes:
       - ai-checkpoints:/srv/data
     healthcheck:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mockApi } from '../test/mockApi'
-import { createSession, recommend } from './session'
+import { answerQuestion, createSession, recommend } from './session'
 
 describe('session api', () => {
   it('creates a session without a source mode', async () => {
@@ -24,5 +24,14 @@ describe('session api', () => {
 
     await expect(recommend('a/b', 'something light')).resolves.toEqual(reply)
     expect(api.calls[0]).toMatchObject({ method: 'POST', body: { message: 'something light' } })
+  })
+
+  it('posts the answer to a question to the encoded session id', async () => {
+    const api = mockApi({ 'POST /api/v1/sessions/a%2Fb/recommend/resume': { text: 'ok' } })
+    const answer = { threadId: 'run_1', decision: 'raise_budget', maxPrice: 7 } as const
+
+    await answerQuestion('a/b', answer)
+
+    expect(api.calls[0]).toMatchObject({ method: 'POST', body: answer })
   })
 })
