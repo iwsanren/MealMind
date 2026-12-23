@@ -1,7 +1,7 @@
 name: CI
 
 # Runs the same commands as the local quality gates, on a clean machine, for every pull request and for main.
-# Four independent jobs run in parallel. There is no path filter on purpose: a job skipped by a filter shows up as
+# Five independent jobs run in parallel. There is no path filter on purpose: a job skipped by a filter shows up as
 # "pending" for a required check, and the whole run takes only a few minutes.
 #
 # CI never calls the real OpenAI API:
@@ -150,3 +150,23 @@ jobs:
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 100
+
+  # The AWS setup, without an AWS account: nothing is created, and there are no credentials to create it with.
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TERRAFORM: docker run --rm -v ${{ github.workspace }}/infra:/infra -w /infra hashicorp/terraform:1.17.3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the format
+        run: $TERRAFORM fmt -check -diff -recursive
+      # "readonly": fail when the committed lock file does not fit, instead of quietly using another provider version.
+      - name: Get the AWS provider
+        run: $TERRAFORM init -input=false -backend=false -lockfile=readonly
+      - name: Validate
+        run: $TERRAFORM validate
+      - name: Test with a stand-in for AWS
+        run: $TERRAFORM test
+      - name: Test the server script
+        run: bash deploy/aws/server/mealmind-test.sh

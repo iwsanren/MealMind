@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs once, at the first boot: tools, swap space, the code, and the "mealmind" command. Everything else is in the
+# repository (deploy/aws/server/mealmind.sh), so it changes with "mealmind update".
+# This is a Terraform template: only the values in the configuration block are filled in. No secret is in here.
+# Log on the server: /var/log/cloud-init-output.log
+set -eux -o pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get -o DPkg::Lock::Timeout=600 update
+apt-get -o DPkg::Lock::Timeout=600 install -y docker.io docker-compose-v2 docker-buildx git curl openssl
+snap wait system seed.loaded
+snap install aws-cli --classic
+
+# Building the images needs more than 2 GiB for a moment.
+fallocate -l 4G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+mkdir -p /etc/mealmind
+cat > /etc/mealmind/config <<'CONFIG'
+AWS_REGION=${region}
+DOMAIN=${domain}
+BACKUP_BUCKET=${backup_bucket}
+CONFIG
+
+cat > /usr/local/bin/mealmind <<'WRAPPER'
+#!/bin/sh
+exec bash /opt/mealmind/deploy/aws/server/mealmind.sh "$@"
+WRAPPER
+chmod 755 /usr/local/bin/mealmind
+
+git clone --branch "${branch}" --single-branch "${repository}" /opt/mealmind
+mealmind install
+mealmind start

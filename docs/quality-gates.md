@@ -147,7 +147,7 @@ npm run build
 
 ## 5. What CI runs
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull request, on every push to `main`, and on demand. Four independent jobs run in parallel; a new push to the same branch cancels the run still in progress. Typical times: `backend` about 6 minutes, `ai-service` and `frontend` under a minute each.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull request, on every push to `main`, and on demand. Five independent jobs run in parallel; a new push to the same branch cancels the run still in progress. Typical times: `backend` about 6 minutes, `ai-service` and `frontend` under a minute each.
 
 | Job | Machine setup | Commands |
 |---|---|---|
@@ -155,12 +155,13 @@ npm run build
 | `ai-service` | Python 3.12 | `pip install -e ".[dev]"`, `ruff check --config pyproject.toml . ../evaluation`, `pytest --cov` |
 | `frontend` | Node 22 | `npm ci`, `npm run lint`, `npm run test:coverage`, `npm run build` |
 | `deployment` | Docker, random throwaway secrets, no API key | Builds and starts `docker-compose.prod.yml`, then `deploy/smoke-test.sh --ports` and `deploy/backup.sh` |
+| `infrastructure` | Terraform in a container, no AWS account | `terraform fmt -check`, `validate` and `test` with a stand-in for AWS, then `deploy/aws/server/mealmind-test.sh` |
 
 **CI never calls the real OpenAI API.** The workflow uses no repository secrets and sets no API key, and its first `ai-service` step fails the run if a workflow file ever mentions either. On top of that, the ai-service tests block external connections (section 2.2), and the backend keeps the agent switched off.
 
 On failure the `backend` job uploads the test, JaCoCo and SpotBugs reports as an artifact (kept for 7 days).
 
-**Recommended repository setting (done on GitHub, not in the code):** make the four checks required, so a failing gate blocks the merge. In *Settings, Branches* (or *Rules*), add a rule for `main` that requires a pull request and requires the status checks `backend`, `ai-service`, `frontend` and `deployment`. The names appear in the list after the workflow has run once.
+**Recommended repository setting (done on GitHub, not in the code):** make the five checks required, so a failing gate blocks the merge. In *Settings, Branches* (or *Rules*), add a rule for `main` that requires a pull request and requires the status checks `backend`, `ai-service`, `frontend`, `deployment` and `infrastructure`. The names appear in the list after the workflow has run once.
 
 ## 6. Using the same rules in your IDE
 

@@ -1,6 +1,6 @@
 # Deployment
 
-How to put MealMind on the internet: one AWS server, Docker Compose, a free DuckDNS name, automatic HTTPS.
+How to put MealMind on the internet with one command: one AWS server made by Terraform, Docker Compose, a free DuckDNS name, automatic HTTPS.
 
 ```
 browser ──HTTPS──▶ web (Caddy: built pages, passes /api on) ──▶ backend ──▶ ai-service ──▶ OpenAI
@@ -12,156 +12,133 @@ browser ──HTTPS──▶ web (Caddy: built pages, passes /api on) ──▶ 
 | Decision | Why |
 |---|---|
 | One server with Docker Compose | The same tool as in development, and one person can explain and repair it. Kubernetes or ECS would add parts this traffic does not need |
+| Terraform for everything in AWS | The network, the firewall and the permissions are code that can be reviewed, tested and deleted completely. Nothing is clicked together |
 | `docker-compose.prod.yml` is a file of its own | Compose merges port lists, so an addition to `docker-compose.yml` would keep the development ports open |
 | Only `web` has ports | The backend, ai-service and MySQL cannot be reached from outside, whatever their own checks do |
 | Three networks | Caddy reaches only the backend. ai-service cannot reach MySQL. MySQL has no way out |
 | `/internal/**` is a 404 in Caddy | It is meant for ai-service only. The service token is still checked behind it |
-| Secrets are made on the server | `deploy/init-env.sh` writes random values into `.env.prod`, readable only by you, and prints none of them |
+| No SSH | Port 22 is closed and there is no key file to lose. A shell opens in the AWS console (Session Manager) with your AWS sign-in |
+| No secret in Terraform | Variables end up in the state file as plain text. The OpenAI key and the DuckDNS token go straight into SSM Parameter Store, encrypted. The server makes its database passwords itself |
+| Few permissions for the server | It reads only `/mealmind/prod/*` and writes only its own backups. The containers cannot reach these permissions |
+| The server sets its own DNS name | At every boot. At every shutdown it points the name at `127.0.0.1`, because the old address goes to another AWS customer, who could then show a false login page |
+| An apply never replaces the server | The database is on its disk. A newer Ubuntu image or an edited first-boot script is ignored until you replace the server on purpose |
 | Low AI budgets | Anybody can register. $0.10 per day for everybody together is at most about $3 per month |
-| Updates by hand | Automatic deployment would need a key to the server inside GitHub. Two commands are enough here |
+| Updates by hand | Automatic deployment would let GitHub act in the AWS account. One command is enough here |
 
 The containers run without root where that is possible, cannot gain new privileges, and have memory limits that add up to 1.6 GB.
 
+| Folder | What it is |
+|---|---|
+| [`infra/`](../infra) | Terraform: network, server, permissions, backup bucket, budget alerts, and tests that need no AWS account |
+| [`deploy/aws/`](../deploy/aws) | `up.ps1`, `run.ps1` and `down.ps1` for your computer; `server/mealmind.sh` runs on the server |
+| [`deploy/`](../deploy) | Works on any server with Docker: Caddyfile, secrets, backup, restore, smoke test |
+
 ## 2. What it costs
 
-Region Ireland (`eu-west-1`), checked in December 2026. Look at the prices in the console before you start.
+Region Stockholm (`eu-north-1`), checked in December 2026. Look at the prices in the console before you start.
 
 | | Per month |
 |---|---|
-| `t3.small` (2 GB), about $0.0228 per hour (from a price comparison site) | about $17 |
+| `t3.small` (2 GB), about $0.0216 per hour ([price comparison site](https://www.doit.com/compute/spot/eu-north-1/t3.small)) | about $16 |
 | Public IPv4 address, $0.005 per hour ([AWS](https://aws.amazon.com/vpc/pricing/)) | about $4 |
-| 20 GB disk | about $2 |
-| DuckDNS and the certificate | $0 |
+| 20 GB disk (estimate) | about $2 |
+| Backups, secrets, budget alerts, DuckDNS, the certificate | cents or nothing |
 | OpenAI, at the daily cap every day | at most about $3 |
 
-New AWS accounts get $100 in credits and can earn $100 more. With the **free plan** AWS does not charge you, but it ends after 6 months or when the credits are used up, and then the server stops ([AWS](https://aws.amazon.com/free/free-tier-faqs/)). So $100 lasts about four months. Save a backup (section 6) before that.
+That is less than $1 per day, and `down.ps1` stops all of it. So the site can also exist only for the days when somebody looks at it.
 
-**To stop all costs:** terminate the instance **and** release the Elastic IP. An address without a server costs the same.
+With the **free plan** of a new account AWS uses up credits and does not charge you, but the plan ends after 6 months or when the credits are used up, and then the server stops ([AWS](https://aws.amazon.com/free/free-tier-faqs/)). Other projects in the same account use the same credits. Terraform also sets up e-mails at 50, 80 and 100 % of $10 per month; they count the whole account and only warn.
 
-## 3. The free name (DuckDNS)
+## 3. Before the first time
 
-1. Open <https://www.duckdns.org> and sign in with one of the offered accounts.
-2. Under *domains* type a name, for example `mealmind-app`, and click *add domain*. If it is taken, try `mealmind-demo`.
-3. Leave the address as it is for now. Section 4 gives you the right one.
+1. **The name.** Open <https://www.duckdns.org>, sign in with one of the offered accounts, type a name under *domains*, for example `mealmind-app`, and click *add domain*. Leave the address as it is; the server sets it. The *token* on that page is a password for your names: `up.ps1` asks for it, and it belongs nowhere else.
+2. **Tools.** Terraform 1.7 or later and AWS CLI 2.32 or later (`terraform version`, `aws --version`).
+3. **The AWS sign-in.** `aws login --profile NAME` opens the browser and gives this computer access for a few hours; no permanent key is stored. `up.ps1` starts it when needed. Turn on MFA for the account.
+4. **The region.** Some new AWS accounts offer only a few regions. The list at the top right of the console shows yours.
+5. **An OpenAI key of its own** for the server, in a project with a monthly budget (OpenAI dashboard, *Limits*). Then it can be withdrawn without touching your development key.
+6. **The code must be on `main`** on GitHub, because the server gets it from there.
 
-The *token* on that page is a password for your names: do not share it or put it into the repository. This setup does not need it, because the server keeps its address.
+## 4. Put it online
 
-## 4. The server (AWS console)
-
-1. Create the account at <https://aws.amazon.com/free>. Choose the free plan. Turn on MFA for the root user (*Security credentials*).
-2. *Billing and Cost Management, Budgets, Create budget*: use the template *Monthly cost budget*, 10 USD, with your email.
-3. Top right, choose the region **Europe (Ireland)**.
-4. *EC2, Launch instance*:
-
-   | Field | Value |
-   |---|---|
-   | Name | `mealmind` |
-   | Image | Ubuntu Server 24.04 LTS, 64-bit (x86) |
-   | Instance type | `t3.small` |
-   | Key pair | *Create new key pair*, name `mealmind`, ED25519, `.pem`. The file is downloaded once; keep it, never commit it |
-   | Network settings, *Edit* | SSH from *My IP*; add HTTP from *Anywhere*; add HTTPS from *Anywhere* |
-   | Storage | 20 GiB, gp3 |
-
-5. *EC2, Elastic IPs, Allocate*, then *Actions, Associate* and choose the instance. Write the address down.
-6. On DuckDNS put this address into *current ip* of your name and click *update ip*.
-7. On your computer, check that the name leads to the address (it can take a minute):
-
-   ```powershell
-   nslookup mealmind-app.duckdns.org
-   ```
-
-## 5. Install
-
-Connect from PowerShell. The first line allows only you to read the key; without it ssh refuses the file.
+In PowerShell, in the project folder:
 
 ```powershell
-icacls $HOME\Downloads\mealmind.pem /inheritance:r /grant:r "$($env:USERNAME):R"
+powershell -ExecutionPolicy Bypass -File deploy\aws\up.ps1
 ```
+
+1. The first time it asks for the AWS profile, the region, the name and your e-mail address, and saves them in `infra/terraform.tfvars` (git-ignored).
+2. It asks for the DuckDNS token and the OpenAI key without showing them. The token is tried at once, so a typing mistake shows up here.
+3. Terraform lists what it will create. **Nothing exists and nothing costs money until you type `yes`.**
+4. It waits until the site answers. The first boot installs Docker and builds all images, which takes several minutes.
+5. It runs [`deploy/smoke-test.sh`](../deploy/smoke-test.sh) from your computer, because only that shows what the internet sees. The last lines are `All checks passed.` and the address.
+
+Then open the site, create an account and send one message. This one costs about $0.003.
+
+Running `up.ps1` again is safe: it asks only for what is missing and changes only what differs.
+
+## 5. Take it offline
 
 ```powershell
-ssh -i $HOME\Downloads\mealmind.pem ubuntu@mealmind-app.duckdns.org
+powershell -ExecutionPolicy Bypass -File deploy\aws\down.ps1
 ```
 
-Everything below runs **on the server**.
+It makes a last backup, downloads it into `backups/`, and after your `yes` Terraform deletes everything it created, **also the database and the backups in AWS**. If the backup fails, nothing is deleted; `-SkipBackup` is for a server that never worked.
 
-```bash
-# 1. Docker, and swap space: building needs more than 2 GB for a moment
-sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 docker-buildx
-sudo usermod -aG docker ubuntu
-sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-exit      # and connect again, so that the docker group counts
+The two secrets stay in AWS for the next time, which is free. To delete them too, use your profile and region:
+
+```powershell
+aws ssm delete-parameters --names /mealmind/prod/DUCKDNS_TOKEN /mealmind/prod/OPENAI_API_KEY --profile careplan --region eu-north-1
 ```
 
-```bash
-# 2. The code and the secrets
-git clone https://github.com/iwsanren/MealMind.git && cd MealMind
-bash deploy/init-env.sh mealmind-app.duckdns.org
-nano .env.prod      # fill in OPENAI_API_KEY, then Ctrl+O, Enter, Ctrl+X
-```
-
-Use an OpenAI key of its own for the server, in a project with a monthly budget (OpenAI dashboard, *Limits*). Then it can be withdrawn without touching your development key.
-
-```bash
-# 3. Build and start. The first time takes several minutes
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps
-```
-
-Check it **from your own computer** (Git Bash), because only that shows what the internet sees:
-
-```bash
-bash deploy/smoke-test.sh https://mealmind-app.duckdns.org --ports
-```
-
-It ends with `All checks passed.` Then open the site, create an account and send one message. This one costs about $0.003.
+**The state file:** `infra/terraform.tfstate` is how Terraform knows what it created. It is only on your computer. Do not delete it while the site exists, or you have to find and delete everything in the console.
 
 ## 6. Running it
 
-All commands in the project folder on the server. This saves typing: `alias prod='docker compose -f docker-compose.prod.yml --env-file .env.prod'`
+From your computer: `powershell -ExecutionPolicy Bypass -File deploy\aws\run.ps1 COMMAND`. In a shell on the server: `sudo mealmind COMMAND`. The shell opens in the browser; `terraform -chdir=infra output shell_in_browser` prints the link.
 
 | Task | Command |
 |---|---|
-| Update | `git pull`, then `prod up -d --build`. The site is away for about a minute |
-| Logs | `prod logs --tail 100 backend` (or `web`, `ai-service`, `mysql`) |
-| AI spending today | `prod exec ai-service python -m app.spend` |
-| Switch the agent off | `MEALMIND_AGENT_ENABLED=false` in `.env.prod`, then `prod up -d` |
-| Backup | `bash deploy/backup.sh` writes to `backups/` and keeps the newest 14 |
-| Restore | `bash deploy/restore.sh backups/FILE`. It asks first; everything stored later is lost |
-| Free disk space | `docker image prune` and `docker builder prune` |
+| Newest code from GitHub | `update`. If the build fails, the old version keeps running. Otherwise the site is away for about a minute |
+| The containers | `status` |
+| Logs | `logs backend` (or `web`, `ai-service`, `mysql`) |
+| AI spending today | `spend` |
+| Backup now | `backup`. It also runs every night at 02:00 UTC |
+| Restore | `restore FILE`, only in the shell because it asks first. Everything stored later is lost |
+| A new OpenAI key | `up.ps1 -NewSecrets`, then `run.ps1 start` |
+| Free disk space | In the shell: `sudo docker builder prune` |
+| Switch the agent off | In the shell: `MEALMIND_AGENT_ENABLED=false` in `/opt/mealmind/.env.prod`, then `sudo mealmind start` |
 
-A backup every night at 02:00 UTC: `crontab -e`, then this line:
+The bucket keeps each backup for 30 days, the server the newest 14. They contain emails, password hashes and messages; `backups/` is git-ignored. The paused questions and the spending of the day are not in them; nothing important is lost with that.
 
-```
-0 2 * * * cd /home/ubuntu/MealMind && bash deploy/backup.sh >> backups/backup.log 2>&1
-```
-
-A backup on the same server does not survive the loss of the server. Copy one to your computer now and then:
+**An old backup on a new server:** copy the file into the new bucket, then run `sudo mealmind restore FILE` in the shell. Everybody has to log in again, because the new server has new secrets.
 
 ```powershell
-scp -i $HOME\Downloads\mealmind.pem "ubuntu@mealmind-app.duckdns.org:MealMind/backups/*.sql.gz" .
+aws s3 cp backups\mealmind-20260101-020000.sql.gz "s3://$(terraform -chdir=infra output -raw backup_bucket)/backups/" --profile careplan --region eu-north-1
 ```
 
-The files contain emails, password hashes and messages. `backups/` is git-ignored. The paused questions and the spending of the day are not in the backup; nothing important is lost with them.
+**Another name or a new server on purpose:** the name is read at the first boot only. Make a backup, change `infra/terraform.tfvars`, then `terraform -chdir=infra apply "-replace=aws_instance.app"`. This deletes the old database.
 
-**Never run `prod down -v`:** it deletes the database and the certificates.
+**Never run `docker compose down -v` on the server:** it deletes the database and the certificates.
 
 ## 7. When something goes wrong
 
 | What you see | Likely cause |
 |---|---|
-| ssh: "Connection timed out" | Your own address changed (other Wi-Fi). Edit the SSH rule of the security group and choose *My IP* again |
-| The browser cannot connect at all | Ports 80 and 443 are not open in the security group, or the name leads to another address (`nslookup`) |
-| A certificate error | `prod logs web`. Caddy needs port 80 or 443 from everywhere and a name that already leads to the server. It tries again by itself |
-| 502 | The backend is not up: `prod ps`, then `prod logs backend` |
+| `AccessDenied` or "not authorized" from `up.ps1` | The region is not offered to your account, or the wrong profile. Check both in `infra/terraform.tfvars` |
+| `InvalidInstanceId` from `run.ps1` | The server is stopped, or still in the first minutes of its first boot |
+| `up.ps1` waits and gives up | The first boot failed. Open the shell in the browser: `sudo tail -n 50 /var/log/cloud-init-output.log`. After fixing the cause: `sudo mealmind start` |
+| The name leads to `127.0.0.1` or to an old address | `run.ps1 dns` sets it again. If DuckDNS refuses, the token changed: `up.ps1 -NewSecrets` first |
+| A certificate error | `logs web`. Caddy needs a name that already leads to the server, and tries again by itself. Let's Encrypt gives the same name only 5 certificates in 7 days, so do not run `down.ps1` and `up.ps1` again and again |
+| 502 | The backend is not up: `status`, then `logs backend` |
 | "Access denied for user 'mealmind'" in the backend log | `.env.prod` was made again while the old database still exists. Its passwords are fixed at the first start; put the old file back |
-| "run deploy/init-env.sh first" | `.env.prod` or `--env-file .env.prod` is missing |
-| A container restarts again and again, `OOMKilled` in `docker inspect` | Not enough memory. Check the swap with `free -h`, or use a larger instance |
-| "The AI agent was unavailable" in the chat | The key is missing or wrong: `prod logs ai-service`. The rules keep answering |
+| "run deploy/init-env.sh first" | `.env.prod` is missing. `sudo mealmind start` makes it |
+| A container restarts again and again, `OOMKilled` in `docker inspect` | Not enough memory. Check the swap with `free -h`, or set a larger `instance_type` in `infra/terraform.tfvars` |
+| "The AI agent was unavailable" in the chat | The key is missing or wrong: `logs ai-service`. The rules keep answering |
 
 ## 8. Known limitations
 
 - One server: when it is down, the site is down. An update also interrupts it for a moment.
-- No monitoring or alarm. The smoke test runs only when somebody starts it.
+- No monitoring or alarm, except for the cost. The smoke test runs only when `up.ps1` or somebody starts it.
+- The Terraform state is a file on one computer. For a team it would belong in S3 with locking.
 - Rate limits are in memory and start again after a restart.
 - Emails are not verified, so anybody can register. The daily budgets are what limits the damage.

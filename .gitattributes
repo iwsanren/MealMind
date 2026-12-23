@@ -1,3 +1,4 @@
 # These run or are read on Linux, also when they were checked out on Windows: always LF.
 *.sh text eol=lf
 Caddyfile text eol=lf
+*.tftpl text eol=lf

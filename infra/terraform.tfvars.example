@@ -1,0 +1,9 @@
+# deploy/aws/up.ps1 asks for these values and writes terraform.tfvars (ignored by git). No secret belongs here.
+aws_profile = "careplan"
+aws_region  = "eu-north-1"
+domain      = "mealmind-app.duckdns.org"
+alert_email = "you@example.com"
+
+# instance_type     = "t3.small"
+# budget_limit_usd  = 10
+# repository_branch = "main"
