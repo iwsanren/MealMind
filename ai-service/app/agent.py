@@ -35,6 +35,8 @@ class Status(str, Enum):
     MAX_ROUNDS = "MAX_ROUNDS"      # ran out of model calls
     ERROR = "ERROR"                # the LLM call itself failed (network, auth, budget cap, ...)
     NEEDS_INPUT = "NEEDS_INPUT"    # paused: the run is waiting for the user to answer a question (LangGraph engine only)
+    DAILY_LIMIT = "DAILY_LIMIT"            # today's spending cap for everybody is reached (app/spend.py)
+    USER_DAILY_LIMIT = "USER_DAILY_LIMIT"  # today's spending cap of this user is reached
     ABANDONED = "ABANDONED"        # paused and never answered; only in the trace, written by app/cleanup.py
 
 
@@ -187,7 +189,7 @@ async def run_agent(
                 response_format=fmt, **kwargs)
         except BudgetExceeded as e:
             state["error"] = str(e)
-            return finish(Status.ERROR, round_no - 1)
+            return finish(Status(e.status), round_no - 1)
         except openai.OpenAIError as e:
             code = getattr(e, "status_code", None)
             state["error"] = f"LLM call failed: {type(e).__name__}" + (f" (HTTP {code})" if code else "")

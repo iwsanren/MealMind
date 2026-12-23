@@ -69,5 +69,5 @@ The trace is stored before the delete. If the backend is down, the run is kept f
 
 - One ai-service process. "Being answered right now" is kept in its memory; two processes on one SQLite file would need a lock in the database.
 - Reloading the chat page starts a new chat, so an open question is lost there and becomes `ABANDONED`.
-- Each answer gets its own spend cap (`AGENT_REQUEST_CAP_USD`), so one conversation can cost up to three times the cap: the first run and two answers.
+- Each answer gets its own spend cap (`AGENT_REQUEST_CAP_USD`), so one conversation can cost up to three times the cap: the first run and two answers. The daily caps ([security.md](security.md), section 5) count all of it. Over a daily cap an answer is served by the rules with the new budget, and the question is closed.
 - The budget is the only thing the agent asks about.

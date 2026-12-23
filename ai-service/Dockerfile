@@ -15,6 +15,8 @@ ENV NUTRITION_REFERENCE_FILE=/srv/knowledge/nutrition_reference_v1.md
 # Paused agent runs (LangGraph checkpoints). compose mounts a volume here so they survive a container restart.
 RUN mkdir -p /srv/data
 ENV AGENT_CHECKPOINT_DB=/srv/data/checkpoints.sqlite
+# The spend ledger: in the same volume, because the daily caps must survive a restart too.
+ENV AGENT_SPEND_DB=/srv/data/spend.sqlite
 
 EXPOSE 8000
 # 0.0.0.0 is the container's own interface; compose publishes the port on 127.0.0.1 of the host only.

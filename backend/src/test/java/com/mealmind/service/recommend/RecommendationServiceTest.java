@@ -159,6 +159,20 @@ class RecommendationServiceTest {
         }
     }
 
+    /** ai-service stops at its daily spending caps. The user still gets an answer, and the page can say why. */
+    @Test
+    void aDailySpendingCapFallsBackToTheRulesWithAReasonOfItsOwn() {
+        when(search.search(any())).thenReturn(List.of(meal(8, "9", List.of())));
+        when(rank.rank(any())).thenReturn(List.of(meal(8, "9", List.of())));
+        for (String status : List.of("DAILY_LIMIT", "USER_DAILY_LIMIT")) {
+            doReturn(new AgentOutcome("r", status, null, "cap reached", null, null)).when(agent).recommend(any());
+            RecommendResponse response = service(true).recommend(SESSION, USER, "dinner", false);
+            assertThat(response.source()).isEqualTo(Source.RULES);
+            assertThat(response.fallbackReason()).isEqualTo("AGENT_" + status);
+            assertThat(response.meals()).extracting("id").containsExactly(8L);
+        }
+    }
+
     @Test
     void transportFailuresFallBackToo() {
         when(search.search(any())).thenReturn(List.of());

@@ -223,6 +223,25 @@ class RecommendationQuestionTest {
     }
 
     @Test
+    void anAnswerOverTheDailySpendingCapIsServedByTheRulesWithTheNewBudget() {
+        sessionHas(open());
+        rulesFind(meal("11", "milk"));
+        when(agent.resume(eq(THREAD), any()))
+                .thenReturn(new AgentOutcome(THREAD, "USER_DAILY_LIMIT", null, "cap reached", null, null));
+
+        RecommendResponse response = answer("raise_budget", "12", null);
+
+        assertThat(response.source()).isEqualTo(Source.RULES);
+        assertThat(response.fallbackReason()).isEqualTo("AGENT_USER_DAILY_LIMIT");
+        assertThat(response.meals()).extracting("id").containsExactly(5L);
+        ArgumentCaptor<MealSearchRequest> captor = ArgumentCaptor.forClass(MealSearchRequest.class);
+        verify(search).search(captor.capture());
+        assertThat(captor.getValue().maxPrice()).isEqualByComparingTo("12");
+        assertThat(captor.getValue().excludeAllergens()).containsExactly("shellfish");
+        assertThat(saved().question().open()).isFalse();
+    }
+
+    @Test
     void aMealAboveTheNewBudgetOrWithTheOldAllergenIsNeverShown() {
         rulesFind();
         for (MealItem bad : List.of(meal("12.50"), meal("10", "shellfish"))) {

@@ -21,7 +21,7 @@ from app.nutrition import NutritionReference
 from app.prompts import load_agent_prompt
 from app.protein import min_protein_from
 from app.schemas import Recommendation
-from app.spend import SpendTracker
+from app.spend import DailySpendTracker, ledger_from
 from app.tools import AgentTools, RunContext
 
 logger = logging.getLogger("ai-service.recommend")
@@ -106,11 +106,30 @@ def _response(run: AgentRun, written: bool) -> RecommendResponse:
         cost_usd=round(run.usage.cost_usd, 6), duration_ms=run.duration_ms)
 
 
-def _agent_kwargs(settings: Settings) -> dict[str, Any]:
+def _tracker(settings: Settings, user_id: int) -> DailySpendTracker:
+    return DailySpendTracker(settings.agent_request_cap_usd, ledger_from(settings), user_id)
+
+
+def _agent_kwargs(settings: Settings, spend: DailySpendTracker) -> dict[str, Any]:
     return dict(model=settings.agent_model, temperature=settings.agent_temperature,
                 prompt_version=settings.agent_prompt_version, max_rounds=settings.agent_max_rounds,
                 max_format_retries=settings.agent_max_format_retries, max_verify_retries=settings.agent_max_verify_retries,
-                spend=SpendTracker(cap_usd=settings.agent_request_cap_usd))
+                spend=spend)
+
+
+def _deadline_exceeded(trace_id: str, settings: Settings, spend: DailySpendTracker) -> RecommendResponse:
+    """The run is gone, but not what it cost: the calls that finished are booked, the one that was cut off is estimated."""
+    spend.settle_unknown()
+    return RecommendResponse(trace_id=trace_id, status=Status.ERROR, error="agent deadline exceeded",
+                             model=settings.agent_model, prompt_version=settings.agent_prompt_version,
+                             llm_calls=spend.calls, cost_usd=round(spend.spent_usd, 6))
+
+
+def _close_spending(run: AgentRun, spend: DailySpendTracker) -> None:
+    if run.status is not Status.ERROR:      # after a failed call nothing was paid; otherwise the usage was missing
+        spend.settle_unknown()
+    if run.status in (Status.DAILY_LIMIT, Status.USER_DAILY_LIMIT):
+        logger.warning("agent run %s stopped: %s", run.trace_id, run.error)
 
 
 async def run_recommendation(request: RecommendRequest, *, client: Any, backend: Any, nutrition: NutritionReference,
@@ -121,6 +140,7 @@ async def run_recommendation(request: RecommendRequest, *, client: Any, backend:
                                                       exclude_meal_ids=list(request.exclude_meal_ids),
                                                       min_protein_g=min_protein_from(request.user_message)))
     trace_id = f"run_{uuid.uuid4().hex}"
+    spend = _tracker(settings, request.user_id)
     try:
         if request.allow_questions:
             with claim(trace_id):
@@ -129,18 +149,18 @@ async def run_recommendation(request: RecommendRequest, *, client: Any, backend:
                                     system_prompt=load_agent_prompt(settings.agent_prompt_version), trace_id=trace_id,
                                     checkpointer=checkpointer, allow_questions=True,
                                     meta={"session_id": request.session_id, "user_id": request.user_id},
-                                    **_agent_kwargs(settings)),
+                                    **_agent_kwargs(settings, spend)),
                     timeout=settings.agent_deadline_s)
         else:
             engine = run_agent_graph if settings.agent_engine == "langgraph" else run_agent
             run = await asyncio.wait_for(
                 engine(client, tools, compose_user_message(request), system_prompt=load_agent_prompt(settings.agent_prompt_version),
-                       trace_id=trace_id, **_agent_kwargs(settings)),
+                       trace_id=trace_id, **_agent_kwargs(settings, spend)),
                 timeout=settings.agent_deadline_s)
     except asyncio.TimeoutError:
         logger.warning("agent run %s exceeded the %.0fs deadline", trace_id, settings.agent_deadline_s)
-        return RecommendResponse(trace_id=trace_id, status=Status.ERROR, error="agent deadline exceeded",
-                                 model=settings.agent_model, prompt_version=settings.agent_prompt_version)
+        return _deadline_exceeded(trace_id, settings, spend)
+    _close_spending(run, spend)
     if run.status is Status.NEEDS_INPUT:      # not finished: the trace is stored when the run ends
         return _response(run, False)
     outcome = await record_run(backend, run, session_id=request.session_id, user_id=request.user_id)
@@ -161,17 +181,18 @@ async def resume_recommendation(thread_id: str, request: ResumeRequest, *, clien
         if request.max_price is not None and current is not None and request.max_price <= current:
             raise ValueError(f"max_price must be higher than the current budget (€{current:g})")
     tools = AgentTools(backend, nutrition, RunContext(user_id=request.user_id))   # filled from the saved state
+    spend = _tracker(settings, request.user_id)
     decision = {"decision": request.decision, "max_price": request.max_price, "note": request.note}
     try:
         with claim(thread_id):
             run = await asyncio.wait_for(
                 resume_agent_graph(client, tools, thread_id=thread_id, decision=decision, checkpointer=checkpointer,
-                                   user_id=request.user_id, **_agent_kwargs(settings)),
+                                   user_id=request.user_id, **_agent_kwargs(settings, spend)),
                 timeout=settings.agent_deadline_s)
     except asyncio.TimeoutError:
         logger.warning("resumed agent run %s exceeded the %.0fs deadline", thread_id, settings.agent_deadline_s)
-        return RecommendResponse(trace_id=thread_id, status=Status.ERROR, error="agent deadline exceeded",
-                                 model=settings.agent_model, prompt_version=settings.agent_prompt_version)
+        return _deadline_exceeded(thread_id, settings, spend)
+    _close_spending(run, spend)
     if run.status is Status.NEEDS_INPUT:
         return _response(run, False)
     outcome = await record_run(backend, run, session_id=saved["meta"]["session_id"], user_id=request.user_id)

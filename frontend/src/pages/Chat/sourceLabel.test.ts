@@ -26,6 +26,15 @@ describe('sourceLabel', () => {
     )
   })
 
+  it('says whose daily budget is used up and when the agent is back', () => {
+    expect(sourceLabel(message({ source: 'RULES', fallbackReason: 'AGENT_USER_DAILY_LIMIT' }))).toBe(
+      'Rule-based answer · you have used up your AI budget for today. The AI agent is back at 00:00 UTC.',
+    )
+    expect(sourceLabel(message({ source: 'RULES', fallbackReason: 'AGENT_DAILY_LIMIT' }))).toBe(
+      "Rule-based answer · today's AI budget of this site is used up. The AI agent is back at 00:00 UTC.",
+    )
+  })
+
   it('says "unknown reason" when a rule answer has no reason', () => {
     expect(sourceLabel(message({ source: 'RULES', fallbackReason: null }))).toBe(
       'Rule-based answer · the AI agent was unavailable (unknown reason)',
