@@ -136,6 +136,8 @@ jobs:
     env:
       COMPOSE_FILE: docker-compose.prod.yml
       COMPOSE_ENV_FILES: .env.prod
+      # Some GitHub machines already use 127.0.0.2:443 (actions/runner-images#15496), so take the port on one address only.
+      HTTPS_PORT: 127.0.0.1:443
     steps:
       - uses: actions/checkout@v7
       # New random secrets for this run only. "localhost" makes Caddy sign its own certificate, hence INSECURE below.
@@ -149,7 +151,9 @@ jobs:
         run: bash deploy/backup.sh
       - name: Show the logs
         if: failure()
-        run: docker compose logs --tail 100
+        run: |
+          sudo ss -ltnp 'sport = :443'
+          docker compose logs --tail 100
 
   # The AWS setup, without an AWS account: nothing is created, and there are no credentials to create it with.
   infrastructure:
