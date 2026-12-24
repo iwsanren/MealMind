@@ -23,7 +23,7 @@ A personal meal-decision assistant: tell it your situation, it narrows a meal li
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     B[Browser] -->|HTTPS| C[Caddy<br/>built React pages]
     subgraph one["One server, Docker Compose"]
         C -->|"/api"| J[Spring Boot<br/>rules, login, second check]
@@ -121,6 +121,14 @@ The frontend container runs the Vite dev server with the source directory mounte
 The chat page sends each message to the recommend endpoint. When the agent answers, the reply is labelled `AI agent · trace …` (find the stored trace in the Trace page by session id, or fetch it with `GET /api/v1/debug/traces/{traceId}`); otherwise a rule-based recommender answers and the label says why (for example `Rule-based answer · the AI agent was unavailable (AGENT_TIMEOUT)`). Like/Dislike feedback works on both.
 
 ![Chat answered by the AI agent for "high protein dinner under €15, allergic to shellfish"](docs/screenshots/chat.png)
+
+When no meal fits the budget, the agent can stop and ask instead of guessing. Only the budget can be raised; allergens stay excluded ([docs/pause-questions.md](docs/pause-questions.md)):
+
+![The agent asks whether to raise a budget of €1 that no meal fits](docs/screenshots/question.png)
+
+The Trace page shows every step of an agent run, and the user can judge the run there. Labeled runs can be exported as evaluation cases ([docs/trace-labels.md](docs/trace-labels.md)):
+
+![The steps of one agent run, with the form to label it](docs/screenshots/trace.png)
 
 ## How the AI Agent Works
 
@@ -358,7 +366,7 @@ See `backend/.env.example` for the variables you normally set. `MEALMIND_JWT_SEC
 
 **Frontend:** `VITE_API_PROXY_TARGET` — backend origin the dev server proxies `/api` to (set by Docker Compose).
 
-## Architecture
+## Architecture in Detail
 
 ```
 ┌────────────┐      ┌─────────────────┐      ┌────────────┐
